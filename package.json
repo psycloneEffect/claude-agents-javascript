@@ -1,5 +1,5 @@
 {
-  "name": "claude-agents-js",
+  "name": "claude-agents-javascript",
   "version": "1.0.0",
   "description": "JavaScript / TypeScript 個人開発向けの Claude Code サブエージェントとスキル",
   "private": true,

@@ -1,8 +1,8 @@
-# claude-agents-js
+# claude-agents-javascript
 
 JavaScript / TypeScript個人開発向けの、Claude Code用サブエージェントとスキルの定義集です。実装・テスト・レビュー・ドキュメントといった役割を7体のサブエージェントに分担させ、人間はOrchestrator（指揮役）として判断だけに専念できるようにします。
 
-[claude-agents-python](../../README.md) をJavaScript / TypeScript用に作り直したものです。役割ごとの設計意図や運用サイクルは [SETUP.md](./SETUP.md) を参照してください。このREADMEは導入手順に絞っています。
+[claude-agents-python](https://github.com/psycloneEffect/claude-agents-python) をJavaScript / TypeScript用に作り直したものです。役割ごとの設計意図や運用サイクルは [SETUP.md](./SETUP.md) を参照してください。このREADMEは導入手順に絞っています。
 
 ---
 
@@ -28,8 +28,8 @@ JavaScript / TypeScript個人開発向けの、Claude Code用サブエージェ�
 ```bash
 cd /path/to/your-project
 mkdir -p .claude/agents .claude/skills
-cp /path/to/claude-agents-js/.claude/agents/*.md .claude/agents/
-cp -r /path/to/claude-agents-js/.claude/skills/. .claude/skills/
+cp /path/to/claude-agents-javascript/.claude/agents/*.md .claude/agents/
+cp -r /path/to/claude-agents-javascript/.claude/skills/. .claude/skills/
 ```
 
 `skills/_shared/` は全スキルの補助スクリプトが使う共通処理です。スキルを選んでコピーする場合も、必ず一緒に置いてください。
@@ -37,7 +37,7 @@ cp -r /path/to/claude-agents-js/.claude/skills/. .claude/skills/
 権限設定もひな形があります。**既に `.claude/settings.json` がある場合は上書きせず、`permissions` の中身を手で足してください。**
 
 ```bash
-cp -n /path/to/claude-agents-js/.claude/settings.json .claude/settings.json
+cp -n /path/to/claude-agents-javascript/.claude/settings.json .claude/settings.json
 ```
 
 <details>
@@ -47,8 +47,8 @@ cp -n /path/to/claude-agents-js/.claude/settings.json .claude/settings.json
 
 ```bash
 mkdir -p ~/.claude/agents ~/.claude/skills
-cp /path/to/claude-agents-js/.claude/agents/*.md ~/.claude/agents/
-cp -r /path/to/claude-agents-js/.claude/skills/. ~/.claude/skills/
+cp /path/to/claude-agents-javascript/.claude/agents/*.md ~/.claude/agents/
+cp -r /path/to/claude-agents-javascript/.claude/skills/. ~/.claude/skills/
 perl -pi -e 's#node \.claude/skills/#node ~/.claude/skills/#g' ~/.claude/skills/*/SKILL.md
 ```
 
@@ -63,7 +63,7 @@ claude-agents-pythonとはエージェント名・スキル名が同じです。
 プロジェクトルートに配置します。**このファイルは（組み込みの Explore と Plan を除く）全サブエージェントに読み込まれるため、共通規約はここに一元化します。** 既に `CLAUDE.md` がある場合は、必要な節だけ書き写してください。
 
 ```bash
-cp -n /path/to/claude-agents-js/CLAUDE.md.template ./CLAUDE.md
+cp -n /path/to/claude-agents-javascript/CLAUDE.md.template ./CLAUDE.md
 ```
 
 コピーしたら中身を自分の環境に合わせて編集してください（後述の「環境に合わせる」を参照）。
@@ -284,7 +284,7 @@ rm -r .claude/skills/{_shared,dev-skills,code-review,security-check,perf-review,
 ## ファイル構成
 
 ```
-claude-agents-js/
+claude-agents-javascript/
 ├── README.md              このファイル（導入手順）
 ├── SETUP.md               設計意図と運用サイクル
 ├── CLAUDE.md.template     プロジェクト規約のひな形

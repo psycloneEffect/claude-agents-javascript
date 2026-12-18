@@ -15,7 +15,7 @@ export function runSkill(script, args = [], cwd = undefined) {
 
 /** files（パス → 内容）を持つ一時ディレクトリを作り、テスト終了時に消す。 */
 export function project(t, files) {
-  const root = mkdtempSync(join(tmpdir(), 'claude-agents-js-'));
+  const root = mkdtempSync(join(tmpdir(), 'claude-agents-javascript-'));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
   addFiles(root, files);
   return root;
