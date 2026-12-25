@@ -50,6 +50,33 @@ describe('edge-case-finder', () => {
   });
 });
 
+describe('e2e-scenario', () => {
+  const run = (t, story, ...args) => runSkill('e2e-scenario/e2e-scenario', ['story.txt', ...args], project(t, { 'story.txt': story }));
+
+  it('英語のストーリーは、英語のシナリオにする', (t) => {
+    const { stdout, status } = run(t, 'As a member, I want to export orders, so that I can file expenses.\n- I can choose a date range\n- An error is shown for no data\n');
+    assert.equal(status, 0);
+    assert.match(stdout, /^Feature: Export orders\n  As a member, I want to export orders\n  so that I can file expenses\n/);
+    assert.equal(stdout.match(/@happy/g).length, 2);
+    assert.equal(stdout.match(/@negative/g).length, 1);
+  });
+
+  it('日本語のストーリーは、日本語のシナリオにする', (t) => {
+    const story = '会員として、注文履歴を見たい。なぜなら経費精算に使うため。\n・期間を指定できる\n・該当データがない場合はメッセージを表示する\n';
+    const { stdout, status } = run(t, story);
+    assert.equal(status, 0);
+    assert.match(stdout, /^# language: ja\n機能: .+\n  会員として、.+\n  なぜなら経費精算に使うため\n/);
+    assert.match(stdout, /シナリオ: 期間を指定できる\n    前提 会員でログインしている\n/);
+    assert.equal(stdout.match(/@happy/g).length, 2);
+    assert.equal(stdout.match(/@negative/g).length, 1);
+    assert.match(run(t, story, '--format', 'playwright').stdout, /\/\/ 前提: 会員でログインしている/);
+  });
+
+  it('ストーリー形式でない文章は、終了コード 2 にする', (t) => {
+    assert.equal(run(t, 'Export orders\n').status, 2);
+  });
+});
+
 describe('doc-gen', () => {
   it('JSDoc のない公開関数だけを対象にする', (t) => {
     const cwd = project(t, { 'a.js': `${CART}export const add = (a, b = 1) => a + b;\n` });

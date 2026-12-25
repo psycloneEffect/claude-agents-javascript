@@ -2,7 +2,7 @@
 name: e2e-scenario
 description: ユーザーストーリーと受け入れ条件から E2E テストシナリオ（Gherkin / Playwright）を作成する。「E2E シナリオ作って」「/e2e-scenario」で使用。
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # e2e-scenario
@@ -21,6 +21,12 @@ metadata:
    - 期間を指定して出力できる
    - 該当データがない場合はメッセージを表示する
    ```
+   英語のストーリーも使える。
+   ```text
+   As a signed-in user, I want to export my order history as CSV, so that I can file expenses.
+   - I can export orders for a chosen date range
+   - A message is shown when there is no matching data
+   ```
 2. 補助スクリプトで骨組みを得る。`-` を渡すと標準入力から読む。
    ```bash
    node .claude/skills/e2e-scenario/scripts/e2e-scenario.mjs story.txt
@@ -33,18 +39,20 @@ metadata:
    - テストごとにデータを用意し、実行順に依存させない
 
 ## 出力フォーマット
-- `features/<機能名>.feature`（Gherkin 日本語キーワード）または `e2e/<機能名>.spec.js`（Playwright）
+- `features/<機能名>.feature`（Gherkin）または `e2e/<機能名>.spec.js`（Playwright）
 - 末尾に Markdown で「シナリオ一覧（正常系 n / 異常系 n）」と「未確定事項」
+- 骨組みはストーリーと同じ言語で出力する。日本語なら Gherkin も日本語キーワード（`# language: ja`）になる
 
 ## 制約・注意
-- 日本語ストーリーの解析は「〜として、〜したい」の定型に依存。崩れた文章は整形してから渡す。
+- ストーリーの解析は「〜として、〜したい」/ "As a ..., I want ..." の定型に依存。崩れた文章は整形してから渡す。
 - 生成されるステップは `TODO` を含む。Playwright の骨組みは `test.fixme` なので、具体化して `test` に変えるまで実行されない。
 
 ## バージョン管理（SemVer）
 - MAJOR: 入力書式・出力構造の非互換変更
-- MINOR: 出力形式の追加（`e2e-scenario.mjs` の `RENDERERS`）
+- MINOR: 出力形式・ストーリー言語の追加（`e2e-scenario.mjs` の `RENDERERS` / `LANGUAGES`）
 - PATCH: パース不具合の修正
 
 | Version | Date | 内容 |
 |---|---|---|
+| 1.1.0 | 2026-12-25 | 英語のストーリーには英語の骨組みを出力する（従来は日英が混在していた） |
 | 1.0.0 | 2026-12-18 | 初版（claude-agents-python の e2e-scenario 1.0.0 を移植。Playwright 出力を追加） |

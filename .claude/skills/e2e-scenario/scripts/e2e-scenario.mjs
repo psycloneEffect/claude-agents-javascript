@@ -2,72 +2,114 @@
 import { readFileSync } from 'node:fs';
 import { CliError, oneOf, readText, runCli } from '../../_shared/cli.mjs';
 
-const VERSION = '1.0.0';
-const STORY_FORMATS = [
-  /^As an? (?<role>.+?), I want (?:to )?(?<goal>.+?)(?:,? so that (?<benefit>.+))?$/i,
-  /^(?<role>.+?)として[、,]\s*(?<goal>.+?)たい[。.]?\s*(?:なぜなら|それは)?(?<benefit>.*)$/,
+const VERSION = '1.1.0';
+
+/**
+ * ストーリーの言語ごとの定義。出力はストーリーと同じ言語で書く。
+ * negativeHint: 受け入れ条件自体が異常系なら、派生の異常系シナリオは作らない。
+ */
+const LANGUAGES = [
+  {
+    format: /^As (?<article>an?|the) (?<role>.+?), I want (?<goal>.+?)(?:,? so that (?<benefit>.+?))?\.?$/i,
+    negativeHint: /\b(?:invalid|error|fail(?:s|ed|ure)?|without|cannot|can't|unauthori[sz]ed|forbidden|no (?:matching|data|results?))\b/i,
+    toStory: ({ article, role, goal, benefit }) => ({
+      role: `${article.toLowerCase()} ${role}`,
+      goal,
+      title: goal.replace(/^to /i, '').replace(/^./, (c) => c.toUpperCase()),
+      benefit: (benefit ?? '').trim(),
+    }),
+    happy: ({ role }, criterion) => ({
+      title: criterion,
+      given: [`I am signed in as ${role}`, 'TODO: preconditions and test data'],
+      when: [`TODO: the action that satisfies "${criterion}"`],
+      then: [criterion, 'TODO: the exact result shown on screen'],
+    }),
+    negative: (criterion) => ({
+      title: `${criterion} (invalid input or no permission)`,
+      given: ['TODO: a user without permission, or invalid input'],
+      when: [`TODO: attempt the action for "${criterion}"`],
+      then: ['an error message is shown', 'no data is changed'],
+    }),
+    header: ({ role, goal, title, benefit }) => [
+      `Feature: ${title}`,
+      `  As ${role}, I want ${goal}`,
+      ...(benefit ? [`  so that ${benefit}`] : []),
+    ],
+    keywords: { scenario: 'Scenario', given: 'Given', when: 'When', then: 'Then', and: 'And' },
+  },
+  {
+    format: /^(?<role>.+?)として[、,]\s*(?<goal>.+?)たい[。.]?\s*(?:なぜなら|それは)?(?<benefit>.*)$/,
+    negativeHint: /ない場合|エラー|失敗|不正|invalid|error|fail|without/i,
+    toStory: ({ role, goal, benefit }) => {
+      // 動詞の連用形で切り出しているので「たい」を補う
+      const wish = /[ぁ-ん]$/.test(goal) ? `${goal}たい` : goal;
+      return { role, goal: wish, title: wish, benefit: benefit.replace(/^[\s。.]+|[\s。.]+$/g, '') };
+    },
+    happy: ({ role }, criterion) => ({
+      title: criterion,
+      given: [`${role}でログインしている`, 'TODO: 前提データ'],
+      when: [`TODO: 「${criterion}」を満たす操作`],
+      then: [criterion, 'TODO: 画面上の具体的な期待表示'],
+    }),
+    negative: (criterion) => ({
+      title: `${criterion}（入力不正・権限なし）`,
+      given: ['TODO: 権限のないユーザー、または不正な入力値'],
+      when: [`TODO: 「${criterion}」の操作を試みる`],
+      then: ['エラーメッセージが表示される', 'データは変更されない'],
+    }),
+    header: ({ role, goal, title, benefit }) => [
+      '# language: ja',
+      `機能: ${title}`,
+      `  ${role}として、${goal}`,
+      ...(benefit ? [`  なぜなら${benefit}`] : []),
+    ],
+    keywords: { scenario: 'シナリオ', given: '前提', when: 'もし', then: 'ならば', and: 'かつ' },
+  },
 ];
-/** 受け入れ条件自体が異常系なら、派生の異常系シナリオは作らない */
-const NEGATIVE_HINT = /ない場合|エラー|失敗|不正|invalid|error|fail|without/i;
 
 function parseStory(text) {
   const [first, ...rest] = text.split('\n').map((line) => line.trim()).filter(Boolean);
   if (!first) throw new CliError('ストーリーが空です');
-  const groups = STORY_FORMATS.map((regex) => regex.exec(first)?.groups).find(Boolean);
-  if (!groups) throw new CliError("ストーリー形式を解釈できません: 「〜として、〜したい。」または 'As a ..., I want ...'");
-  // 日本語は動詞の連用形で切り出しているので「たい」を補う
-  const goal = /[ぁ-ん]$/.test(groups.goal) ? `${groups.goal}たい` : groups.goal;
+  const language = LANGUAGES.find(({ format }) => format.test(first));
+  if (!language) throw new CliError("ストーリー形式を解釈できません: 「〜として、〜したい。なぜなら〜」または 'As a ..., I want ..., so that ...'");
   return {
-    role: groups.role,
-    goal,
-    benefit: (groups.benefit ?? '').replace(/^[\s。.]+|[\s。.]+$/g, ''),
+    ...language.toStory(language.format.exec(first).groups),
+    language,
     criteria: rest.map((line) => line.replace(/^(?:[-*・]|\d+[.)])\s*/, '')),
   };
 }
 
-function buildScenarios({ role, goal, criteria }) {
-  return (criteria.length > 0 ? criteria : [goal]).flatMap((criterion) => {
-    const scenarios = [{
-      title: criterion, tag: 'happy',
-      given: [`${role}でログインしている`, 'TODO: 前提データ'],
-      when: [`TODO: 「${criterion}」を満たす操作`],
-      then: [criterion, 'TODO: 画面上の具体的な期待表示'],
-    }];
-    if (!NEGATIVE_HINT.test(criterion)) {
-      scenarios.push({
-        title: `${criterion}（入力不正・権限なし）`, tag: 'negative',
-        given: ['TODO: 権限のないユーザー、または不正な入力値'],
-        when: [`TODO: 「${criterion}」の操作を試みる`],
-        then: ['エラーメッセージが表示される', 'データは変更されない'],
-      });
-    }
-    return scenarios;
-  });
+function buildScenarios(story) {
+  const { language, goal, criteria } = story;
+  return (criteria.length > 0 ? criteria : [goal]).flatMap((criterion) => [
+    { tag: 'happy', ...language.happy(story, criterion) },
+    ...(language.negativeHint.test(criterion) ? [] : [{ tag: 'negative', ...language.negative(criterion) }]),
+  ]);
 }
 
 const RENDERERS = {
-  gherkin: ({ role, goal, benefit }, scenarios) => [
-    '# language: ja',
-    `機能: ${goal}`,
-    `  ${role}として、${goal}`,
-    ...(benefit ? [`  なぜなら${benefit}`] : []),
-    ...scenarios.flatMap((scenario) => [
-      '', `  @${scenario.tag}`, `  シナリオ: ${scenario.title}`,
-      ...[['前提', scenario.given], ['もし', scenario.when], ['ならば', scenario.then]]
-        .flatMap(([keyword, steps]) => steps.map((text, i) => `    ${i === 0 ? keyword : 'かつ'} ${text}`)),
-    ]),
-  ].join('\n'),
+  gherkin: (story, scenarios) => {
+    const { header, keywords } = story.language;
+    return [
+      ...header(story),
+      ...scenarios.flatMap((scenario) => [
+        '', `  @${scenario.tag}`, `  ${keywords.scenario}: ${scenario.title}`,
+        ...['given', 'when', 'then'].flatMap((phase) =>
+          scenario[phase].map((text, i) => `    ${i === 0 ? keywords[phase] : keywords.and} ${text}`)),
+      ]),
+    ].join('\n');
+  },
   // fixme にしておき、中身のないテストが成功扱いになるのを防ぐ
-  playwright: ({ goal }, scenarios) => [
+  playwright: ({ title, language: { keywords } }, scenarios) => [
     "import { expect, test } from '@playwright/test';",
     '',
-    `test.describe(${JSON.stringify(goal)}, () => {`,
+    `test.describe(${JSON.stringify(title)}, () => {`,
     scenarios.map((scenario) => [
       `  test.fixme(${JSON.stringify(scenario.title)}, { tag: '@${scenario.tag}' }, async ({ page }) => {`,
-      ...scenario.given.map((text) => `    // 前提: ${text}`),
+      ...scenario.given.map((text) => `    // ${keywords.given}: ${text}`),
       "    await page.goto('/');",
-      ...scenario.when.map((text) => `    // もし: ${text}`),
-      ...scenario.then.map((text) => `    // ならば: ${text}`),
+      ...scenario.when.map((text) => `    // ${keywords.when}: ${text}`),
+      ...scenario.then.map((text) => `    // ${keywords.then}: ${text}`),
       "    await expect(page.getByRole('heading')).toHaveText('TODO');",
       '  });',
     ].join('\n')).join('\n\n'),
