@@ -1,53 +1,53 @@
 ---
 name: commit-msg
-description: ステージ済みの変更内容から Conventional Commits 規約に沿ったコミットメッセージを生成する。「コミットメッセージ作って」「/commit-msg」で使用。
+description: Generates a commit message that follows Conventional Commits from the staged changes. Use for "write a commit message" or "/commit-msg".
 metadata:
   version: "1.0.0"
 ---
 
 # commit-msg
 
-## 概要
-`git diff --cached` の変更ファイルからコミット種別（feat / fix / docs / test / ci / build など）とスコープを推定し、規約に沿ったメッセージの枠を作る。件名の「何を・なぜ」は Claude が差分本文を読んで書く。生成したメッセージは規約チェックを通してから提示する。
+## Overview
+Infers the commit type (feat / fix / docs / test / ci / build, etc.) and scope from the files in `git diff --cached` and builds a message template that follows the convention. Claude reads the diff itself and writes the "what and why". The message goes through a convention check before it is shown.
 
-## 使うタイミング
-- コミット直前
+## When to use
+- Right before committing
 - `/commit-msg`
 
-## 手順
-1. ステージ済みの変更がなければ、その旨を伝えて終了する（勝手に `git add` しない）。
-2. 補助スクリプトで推定種別・スコープ・テンプレートを得る。
+## Steps
+1. If nothing is staged, say so and stop (don't run `git add` on your own).
+2. Get the inferred type, scope and template from the helper script.
    ```bash
    node .claude/skills/commit-msg/scripts/commit-msg.mjs
    ```
-3. `git diff --cached` を読み、以下を書く。
-   - 件名: 命令形・現在形、何をしたか（72 文字以内、末尾に句点なし）
-   - 本文: なぜ変更したか、代替案を採らなかった理由（必要な場合のみ）
-   - 破壊的変更があれば `!` と `BREAKING CHANGE:` フッター
-4. 変更が複数の目的を含む場合は、コミット分割を提案する。`package.json` だけ、またはロックファイルだけがステージされている場合は、もう一方の入れ忘れを確認する。
-5. 規約チェックを通し、メッセージを提示する。**コミットの実行はユーザーが行う。**
+3. Read `git diff --cached` and write:
+   - Subject: what was done, in the imperative present tense (72 characters or fewer, no trailing period)
+   - Body: why the change was made and why alternatives were rejected (only when needed)
+   - For breaking changes, `!` and a `BREAKING CHANGE:` footer
+4. If the changes serve more than one purpose, suggest splitting the commit. If only `package.json` or only the lockfile is staged, check whether the other one was forgotten.
+5. Run the convention check, then show the message. **The user runs the commit.**
    ```bash
    node .claude/skills/commit-msg/scripts/commit-msg.mjs --validate "feat(auth): add SSO login"
    ```
 
-## 出力フォーマット
+## Output format
 ```text
 feat(auth): add SSO login via OIDC
 
-既存のパスワード認証に加えて、社内 IdP 連携のため OIDC を追加。
+Add OIDC alongside the existing password authentication to integrate with the company IdP.
 ```
-- 日本語・英語はリポジトリの既存コミット（`git log -20 --oneline`）の言語に合わせる。
+- Write in the language of the repository's existing commits (`git log -20 --oneline`).
 
-## 制約・注意
-- 種別推定はファイルパスのみに基づく。`fix` と `refactor` の区別は差分の内容を読まないと判断できない。
-- モノレポでは `packages/<名前>` / `apps/<名前>` の名前をスコープにする。
-- commitlint 等の設定（`commitlint.config.*`）がリポジトリにある場合は、その規約を優先する。
+## Constraints and notes
+- The type is inferred from file paths only. Telling `fix` from `refactor` requires reading the diff.
+- In a monorepo, the scope is the name in `packages/<name>` / `apps/<name>`.
+- If the repository has a commitlint or similar config (`commitlint.config.*`), its rules take precedence.
 
-## バージョン管理（SemVer）
-- MAJOR: 許可 type やヘッダー規約の非互換変更
-- MINOR: 推定ルールの追加（`commit-msg.mjs` の `TYPE_RULES`）
-- PATCH: 推定・検証ロジックの修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the allowed types or header convention
+- MINOR: new inference rules (`TYPE_RULES` in `commit-msg.mjs`)
+- PATCH: fixes to inference or validation
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の commit-msg 1.0.0 を JS/TS のファイル構成用に移植） |
+| 1.0.0 | 2026-12-18 | Initial release (port of commit-msg 1.0.0 from claude-agents-python to JS/TS file layouts) |

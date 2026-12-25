@@ -1,4 +1,4 @@
-/** rollback-guide 補助スクリプト: デプロイ方式を検出してロールバック手順書の骨組みを作る。コマンドは実行しない。 */
+/** rollback-guide helper script: detects the deployment method and builds a rollback runbook skeleton. Never runs the commands. */
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { CliError, FENCE, readJsonIfExists, runCli } from '../../_shared/cli.mjs';
@@ -9,68 +9,68 @@ const step = (title, command = null, note = null) => ({ title, command, note });
 const hasAny = (...names) => ({ repo }) => names.some((name) => existsSync(path.join(repo, name)));
 const hasDep = (name) => ({ deps }) => name in deps;
 
-/** 優先順位順。最初に検出されたものを採用する。 */
+/** In priority order. The first one detected is used. */
 const DEPLOYMENTS = [
   {
     label: 'Kubernetes',
     detect: hasAny('k8s', 'kubernetes', 'helm', 'charts', 'kustomization.yaml'),
     steps: (to) => [
-      step('リビジョン履歴を確認', 'kubectl rollout history deployment/<deployment> -n <namespace>'),
-      step('直前のリビジョンへ戻す', 'kubectl rollout undo deployment/<deployment> -n <namespace>', `特定リビジョンへは --to-revision=<rev>。Helm 管理なら helm rollback <release> <rev>（戻し先: ${to}）`),
-      step('ロールアウト完了を待つ', 'kubectl rollout status deployment/<deployment> -n <namespace> --timeout=5m'),
-      step('稼働イメージを確認', "kubectl get deployment/<deployment> -n <namespace> -o jsonpath='{.spec.template.spec.containers[*].image}'", 'GitOps（Argo CD 等）運用の場合、クラスタ直接変更は同期で巻き戻される。Git 側を revert する'),
+      step('Check the revision history', 'kubectl rollout history deployment/<deployment> -n <namespace>'),
+      step('Roll back to the previous revision', 'kubectl rollout undo deployment/<deployment> -n <namespace>', `Use --to-revision=<rev> for a specific revision. If managed with Helm, use helm rollback <release> <rev> (target: ${to})`),
+      step('Wait for the rollout to finish', 'kubectl rollout status deployment/<deployment> -n <namespace> --timeout=5m'),
+      step('Check the running image', "kubectl get deployment/<deployment> -n <namespace> -o jsonpath='{.spec.template.spec.containers[*].image}'", 'With GitOps (Argo CD, etc.), direct changes to the cluster are undone by the next sync. Revert in Git instead'),
     ],
   },
   {
     label: 'Cloudflare Workers',
     detect: hasAny('wrangler.toml', 'wrangler.json', 'wrangler.jsonc'),
     steps: (to) => [
-      step('デプロイ履歴を確認', 'npx wrangler deployments list'),
-      step('戻し先のバージョンへ戻す', 'npx wrangler rollback <version-id>', `戻し先: ${to}。D1・KV・Durable Objects のデータは戻らない`),
+      step('Check the deployment history', 'npx wrangler deployments list'),
+      step('Roll back to the target version', 'npx wrangler rollback <version-id>', `Target: ${to}. Data in D1, KV and Durable Objects is not rolled back`),
     ],
   },
   {
     label: 'Vercel',
     detect: hasAny('vercel.json', '.vercel'),
     steps: (to) => [
-      step('戻し先のデプロイメントを確認', 'npx vercel list <project>'),
-      step('本番を戻し先へ切り替え', 'npx vercel rollback <deployment-url>', `戻し先: ${to}。切り戻し後は新しい push が自動では本番に反映されなくなる場合がある。プロジェクト設定を確認する`),
+      step('Find the target deployment', 'npx vercel list <project>'),
+      step('Switch production to the target', 'npx vercel rollback <deployment-url>', `Target: ${to}. After a rollback, new pushes may no longer go to production automatically. Check the project settings`),
     ],
   },
   {
     label: 'Netlify',
     detect: hasAny('netlify.toml', '.netlify'),
     steps: (to) => [
-      step('戻し先のデプロイを公開', null, `管理画面の Deploys で戻し先（${to}）を開き、Publish deploy を選ぶ`),
-      step('自動公開を止める', null, '修正が済むまで次の push で上書きされないよう、自動公開をロックする'),
+      step('Publish the target deploy', null, `Open the target (${to}) under Deploys in the dashboard and choose Publish deploy`),
+      step('Stop auto publishing', null, 'Lock auto publishing so that the next push does not overwrite the rollback before the fix is ready'),
     ],
   },
   {
     label: 'Docker Compose',
     detect: ({ repo }) => readdirSync(repo).some((name) => /^(?:docker-)?compose[^/]*\.ya?ml$/.test(name)),
     steps: (to) => [
-      step('戻し先イメージタグを指定', `export IMAGE_TAG=${to}`, 'compose ファイルがタグを変数参照している前提'),
-      step('イメージ取得', 'docker compose pull'),
-      step('再作成して起動', 'docker compose up -d --no-build'),
-      step('状態確認', 'docker compose ps && docker compose logs --tail=100'),
+      step('Set the target image tag', `export IMAGE_TAG=${to}`, 'Assumes the compose file reads the tag from a variable'),
+      step('Pull the images', 'docker compose pull'),
+      step('Recreate and start', 'docker compose up -d --no-build'),
+      step('Check the status', 'docker compose ps && docker compose logs --tail=100'),
     ],
   },
   {
-    label: 'npm パッケージ',
+    label: 'npm package',
     detect: ({ pkg }) => !!pkg && !pkg.private && !!(pkg.main || pkg.exports || pkg.bin),
     steps: (to, { pkg }) => [
-      step('latest タグを戻し先へ付け替え', `npm dist-tag add ${pkg.name}@${to} latest`, '公開済みの版は書き換えられない。unpublish は利用者を壊すため原則使わない'),
-      step('問題の版を非推奨にする', `npm deprecate ${pkg.name}@<問題のバージョン> "<理由と代替バージョン>"`),
-      step('修正版を公開', null, '既に問題の版を固定した利用者のため、パッチ版を新しく公開する'),
+      step('Point the latest tag at the target', `npm dist-tag add ${pkg.name}@${to} latest`, 'Published versions cannot be changed. Avoid unpublish as a rule, because it breaks users'),
+      step('Deprecate the faulty version', `npm deprecate ${pkg.name}@<faulty-version> "<reason and replacement version>"`),
+      step('Publish a fixed version', null, 'Publish a new patch version for users who have already pinned the faulty one'),
     ],
   },
   {
-    label: 'Git タグ + サーバー',
+    label: 'Git tag + server',
     detect: hasAny('.git'),
     steps: (to) => [
-      step('戻し先タグを確認', `git fetch --tags && git rev-parse ${to}`),
-      step('戻し先をデプロイ', `<デプロイコマンド> --ref ${to}`, 'CI/CD のデプロイジョブを戻し先タグで再実行するのが望ましい（手作業なら戻し先のロックファイルで npm ci からやり直す）'),
-      step('恒久対応', 'git revert <問題のコミット>', 'main を revert して次回デプロイで再発しないようにする'),
+      step('Check the target tag', `git fetch --tags && git rev-parse ${to}`),
+      step('Deploy the target', `<deploy-command> --ref ${to}`, 'Preferably rerun the CI/CD deploy job with the target tag (if done by hand, start over from npm ci with the lockfile of the target)'),
+      step('Permanent fix', 'git revert <faulty-commit>', 'Revert on main so that the problem does not come back with the next deployment'),
     ],
   },
 ];
@@ -79,35 +79,35 @@ const MIGRATIONS = [
   {
     label: 'Prisma',
     detect: hasAny('prisma/migrations'),
-    steps: [step('前方修正（ロールフォワード）を検討', null, 'Prisma Migrate は自動のダウンマイグレーションを持たない。逆 SQL を用意して適用する。失敗したマイグレーションの履歴は `npx prisma migrate resolve --rolled-back <migration>` で整合させる')],
+    steps: [step('Consider rolling forward', null, 'Prisma Migrate has no automatic down migrations. Prepare and apply the reverse SQL. Bring the history of a failed migration back in line with `npx prisma migrate resolve --rolled-back <migration>`')],
   },
   {
     label: 'Drizzle',
     detect: hasAny('drizzle.config.ts', 'drizzle.config.js', 'drizzle.config.mjs'),
-    steps: [step('前方修正（ロールフォワード）を検討', null, 'drizzle-kit はダウンマイグレーションを生成しない。スキーマを戻して新しいマイグレーションを作るか、逆 SQL を用意する')],
+    steps: [step('Consider rolling forward', null, 'drizzle-kit does not generate down migrations. Revert the schema and create a new migration, or prepare the reverse SQL')],
   },
   {
     label: 'Knex',
     detect: hasAny('knexfile.js', 'knexfile.ts', 'knexfile.mjs', 'knexfile.cjs'),
-    steps: [step('マイグレーション状態確認', 'npx knex migrate:status'), step('直前のバッチを戻す', 'npx knex migrate:rollback', 'バッチ単位で戻る。1 件だけなら migrate:down。down() が実装済みか事前に確認')],
+    steps: [step('Check the migration status', 'npx knex migrate:status'), step('Roll back the last batch', 'npx knex migrate:rollback', 'Rolls back a whole batch. Use migrate:down for a single migration. Check beforehand that down() is implemented')],
   },
   {
     label: 'TypeORM',
     detect: hasDep('typeorm'),
-    steps: [step('マイグレーション状態確認', 'npx typeorm migration:show -d <data-source>'), step('1 つ前へ戻す', 'npx typeorm migration:revert -d <data-source>', 'down() が実装済みか事前に確認')],
+    steps: [step('Check the migration status', 'npx typeorm migration:show -d <data-source>'), step('Go back one migration', 'npx typeorm migration:revert -d <data-source>', 'Check beforehand that down() is implemented')],
   },
   {
     label: 'Sequelize',
     detect: hasDep('sequelize'),
-    steps: [step('マイグレーション状態確認', 'npx sequelize-cli db:migrate:status'), step('1 つ前へ戻す', 'npx sequelize-cli db:migrate:undo', 'down() が実装済みか事前に確認')],
+    steps: [step('Check the migration status', 'npx sequelize-cli db:migrate:status'), step('Go back one migration', 'npx sequelize-cli db:migrate:undo', 'Check beforehand that down() is implemented')],
   },
 ];
 
 function render(to, context, deployment, migration) {
   const sections = [
-    migration && ['DB の切り戻し（アプリより先か後かを差分から判断）', migration.steps],
-    deployment && ['アプリケーションの切り戻し', deployment.steps(to, context)],
-    ['確認', [step('主要導線のスモークテスト'), step('エラーレートが平常値に戻ったことを確認'), step('関係者へ完了連絡し、ポストモーテムを起票')]],
+    migration && ['Roll back the database (decide from the diff whether this comes before or after the application)', migration.steps],
+    deployment && ['Roll back the application', deployment.steps(to, context)],
+    ['Verification', [step('Smoke test the main user flows'), step('Confirm that the error rate is back to normal'), step('Tell everyone involved that the rollback is done, and open a postmortem')]],
   ].filter(Boolean);
   const renderStep = ({ title, command, note }) => [
     `- [ ] ${title}`,
@@ -115,28 +115,28 @@ function render(to, context, deployment, migration) {
     ...(note ? [`  > ${note}`] : []),
   ];
   return [
-    `# ロールバック手順書（戻し先: ${to}）`,
+    `# Rollback runbook (target: ${to})`,
     '',
-    `- デプロイ方式: ${deployment?.label ?? '不明（要確認）'}`,
-    `- マイグレーション: ${migration?.label ?? 'なし / 不明'}`,
+    `- Deployment method: ${deployment?.label ?? 'unknown (needs checking)'}`,
+    `- Migrations: ${migration?.label ?? 'none / unknown'}`,
     '',
-    '## 0. 判断基準',
-    '- [ ] エラーレート / レイテンシが閾値を超えている（閾値: <記入>）',
-    '- [ ] ロールフォワード（修正版デプロイ）より早く安全に戻せる',
-    '- [ ] 判断者: <記入>　実行者: <記入>　連絡先: <記入>',
+    '## 0. Decision criteria',
+    '- [ ] The error rate / latency is over the threshold (threshold: <fill in>)',
+    '- [ ] Rolling back is faster and safer than rolling forward (deploying a fix)',
+    '- [ ] Decided by: <fill in> / Run by: <fill in> / Contact: <fill in>',
     ...sections.flatMap(([title, steps], i) => ['', `## ${i + 1}. ${title}`, ...steps.flatMap(renderStep)]),
   ].join('\n');
 }
 
 runCli(
   {
-    description: 'デプロイ方式とマイグレーションツールを検出し、ロールバック手順書の骨組みを出力する。',
-    usage: 'rollback-guide.mjs [--to <戻し先バージョン>] [--repo .]',
+    description: 'Detects the deployment method and migration tool and prints a rollback runbook skeleton.',
+    usage: 'rollback-guide.mjs [--to <target-version>] [--repo .]',
     version: VERSION,
-    options: { to: { type: 'string', default: '<戻し先バージョン>' }, repo: { type: 'string', default: '.' } },
+    options: { to: { type: 'string', default: '<target-version>' }, repo: { type: 'string', default: '.' } },
   },
   ({ values: { to, repo } }) => {
-    if (!existsSync(repo)) throw new CliError(`パスが見つかりません: ${repo}`);
+    if (!existsSync(repo)) throw new CliError(`Path not found: ${repo}`);
     const pkg = readJsonIfExists(path.join(repo, 'package.json'));
     const context = { repo, pkg, deps: { ...pkg?.dependencies, ...pkg?.devDependencies } };
     const firstDetected = (candidates) => candidates.find((candidate) => candidate.detect(context));

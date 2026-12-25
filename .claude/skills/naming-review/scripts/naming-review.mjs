@@ -1,4 +1,4 @@
-/** naming-review 補助スクリプト: JS/TS の命名規則違反を検出し修正案を出す。 */
+/** naming-review helper script: detects JS/TS naming-convention violations and suggests fixes. */
 import { collectFiles, displayPath, runCli, table } from '../../_shared/cli.mjs';
 import { JsSource } from '../../_shared/js-source.mjs';
 
@@ -25,16 +25,16 @@ const upperSnakeCase = {
   convert: (name) => words(name).join('_').toUpperCase(),
 };
 
-/** 種別 → 許容する規約。先頭が修正案に使う規約。チーム規約に合わせる場合はここを変える。 */
+/** Kind → allowed conventions. The first is used for suggested fixes. Change this to match your team's conventions. */
 const POLICY = {
-  関数: [camelCase],
-  コンポーネント: [camelCase, pascalCase],
-  変数: [camelCase],
-  定数: [camelCase, upperSnakeCase],
-  クラス: [pascalCase],
-  型: [pascalCase],
+  function: [camelCase],
+  component: [camelCase, pascalCase],
+  variable: [camelCase],
+  constant: [camelCase, upperSnakeCase],
+  class: [pascalCase],
+  type: [pascalCase],
 };
-/** 値がクラスやコンポーネント、スキーマになりうる初期化式。PascalCase の const を認める。 */
+/** Initializers whose value can be a class, component or schema. Such consts may be PascalCase. */
 const PASCAL_INITIALIZER = /^(?:class\b|require\s*\(|await\s+import\s*\(|[\w$.]*(?:createContext|styled|lazy|memo|forwardRef|defineComponent|model|[sS]chema|z\.\w+)\b)/;
 
 function symbolsOf(src) {
@@ -44,21 +44,21 @@ function symbolsOf(src) {
   const functionNames = new Set();
   for (const fn of src.functions) {
     if (fn.name && fn.kind !== 'method') functionNames.add(fn.name);
-    // オブジェクトのキーは外部仕様で決まることが多いため対象外
+    // Object keys are skipped, since external specs often dictate them
     if (!fn.name || fn.kind === 'property' || !/^#?[\w$]+$/.test(fn.name)) continue;
     const isComponent = fn.kind !== 'method' && (usesJsx || new RegExp(`\\bnew\\s+${fn.name.replaceAll('$', '\\$')}\\b`).test(code));
-    symbols.push({ name: fn.name, kind: isComponent ? 'コンポーネント' : '関数', at: fn.start });
+    symbols.push({ name: fn.name, kind: isComponent ? 'component' : 'function', at: fn.start });
   }
-  for (const cls of src.classes) if (cls.name) symbols.push({ name: cls.name, kind: 'クラス', at: cls.start });
+  for (const cls of src.classes) if (cls.name) symbols.push({ name: cls.name, kind: 'class', at: cls.start });
   for (const m of code.matchAll(/(?<![.\w$])(const|let|var)\s+([\w$]+)\s*(?::[^=;\n]+)?(?:=\s*([^\n]*))?/g)) {
     if (functionNames.has(m[2])) continue;
     const isPascalValue = m[1] === 'const' && (usesJsx || PASCAL_INITIALIZER.test(m[3] ?? ''));
     if (isPascalValue && pascalCase.pattern.test(m[2])) continue;
-    symbols.push({ name: m[2], kind: m[1] === 'const' ? '定数' : '変数', at: m.index });
+    symbols.push({ name: m[2], kind: m[1] === 'const' ? 'constant' : 'variable', at: m.index });
   }
   if (/\.[cm]?tsx?$/.test(src.path)) {
     for (const m of code.matchAll(/(?<![.\w$])(?:interface|enum|type)\s+([\w$]+)\s*(?=[<{=]|extends\b)/g)) {
-      symbols.push({ name: m[1], kind: '型', at: m.index });
+      symbols.push({ name: m[1], kind: 'type', at: m.index });
     }
   }
   return symbols.sort((a, b) => a.at - b.at);
@@ -73,7 +73,7 @@ function violationOf({ name, kind }) {
 }
 
 runCli(
-  { description: '命名規則違反を検出する。違反があれば終了コード 1。', usage: 'naming-review.mjs [パス ...]', version: VERSION, maxPositionals: Infinity },
+  { description: 'Detects naming-convention violations. Exits with code 1 if there are any.', usage: 'naming-review.mjs [path ...]', version: VERSION, maxPositionals: Infinity },
   ({ positionals }) => {
     const files = (positionals.length > 0 ? positionals : ['.']).flatMap((target) => collectFiles(target));
     const rows = files.flatMap((file) => {
@@ -86,10 +86,10 @@ runCli(
       });
     });
     if (rows.length === 0) {
-      console.log('命名規則違反は検出されませんでした。');
+      console.log('No naming-convention violations found.');
       return 0;
     }
-    console.log(table(['場所', '種別', '名前', '期待規約', '修正案'], rows));
+    console.log(table(['Location', 'Kind', 'Name', 'Expected convention', 'Suggested fix'], rows));
     return 1;
   },
 );

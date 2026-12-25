@@ -1,62 +1,62 @@
-# プロジェクト規約
+# Project conventions
 
 <!--
-このファイルはプロジェクトルートに CLAUDE.md として置きます。
-Explore と Plan の組み込みサブエージェント以外、すべてのカスタムサブエージェントに
-読み込まれます。全エージェントに共通で守らせたいことは、各エージェント定義に
-重複して書くのではなく、ここに一元化してください。
+Put this file at the project root as CLAUDE.md.
+It is loaded into every custom subagent (all except the built-in Explore and
+Plan subagents). Keep anything all agents must follow here, instead of
+repeating it in each agent definition.
 -->
 
-## 環境
+## Environment
 
-- Node.js: 22以上
-- パッケージ管理: npm（`npm ci` / `npm install <package>`）
-- モジュール形式: ESM（`package.json` の `"type": "module"`）
-- 言語: JavaScript + JSDoc（型はtscで検査する。TypeScriptの場合はこの行を書き換える）
+- Node.js: 22 or later
+- Package manager: npm (`npm ci` / `npm install <package>`)
+- Module format: ESM (`"type": "module"` in `package.json`)
+- Language: JavaScript + JSDoc (types are checked with tsc; change this line for TypeScript)
 
-## ツールチェイン
+## Toolchain
 
-| 用途 | コマンド | `package.json` の `scripts` |
+| Purpose | Command | `scripts` in `package.json` |
 | --- | --- | --- |
-| リンタ | `npm run lint` | `eslint .` |
-| フォーマッタ | `npm run format` | `prettier --write .` |
-| 型チェック | `npm run typecheck` | `tsc --noEmit` |
-| テスト | `npm test` | `vitest run` |
-| カバレッジ | `npm run test:coverage` | `vitest run --coverage` |
+| Linter | `npm run lint` | `eslint .` |
+| Formatter | `npm run format` | `prettier --write .` |
+| Type check | `npm run typecheck` | `tsc --noEmit` |
+| Tests | `npm test` | `vitest run` |
+| Coverage | `npm run test:coverage` | `vitest run --coverage` |
 
-コードを変更したら、リンタと型チェックを通してから報告すること。
-`npx` で直接実行せず、上のスクリプトを使うこと。
+After changing code, get the linter and the type check passing before you report.
+Use the scripts above instead of running tools directly with `npx`.
 
-## ディレクトリ構成
+## Directory layout
 
 ```
-src/             実装
-tests/           テスト（src と対称な構成）
-docs/            ドキュメント
+src/             Implementation
+tests/           Tests (mirroring the structure of src)
+docs/            Documentation
 ```
 
-## コーディング規約
+## Coding conventions
 
-- 公開APIには型とJSDocを必須とする
-- `any` は理由をコメントで書ける場合のみ使う。外部入力は `unknown` で受けて検証する
-- `===` を使う。`var` は使わない
-- Promiseは必ず待つか返す。意図して待たない場合は `void` を付けて理由を書く
-- 投げるのは `Error` とその派生だけ。空の `catch` で握りつぶさない
-- 引数で受け取ったオブジェクトや配列を書き換えない
-- デバッグ用の `console.log` を残さない
-- 命名は、関数・変数がcamelCase、クラス・型・コンポーネントがPascalCase、固定値の定数がUPPER_SNAKE_CASE
-- 整形はPrettierに任せ、手で揃えない
+- Public APIs must have types and JSDoc
+- Use `any` only when you can explain why in a comment. Take external input as `unknown` and validate it
+- Use `===`. Never use `var`
+- Always await or return a Promise. If you deliberately don't wait, prefix it with `void` and explain why
+- Throw only `Error` and its subclasses. Don't swallow errors in an empty `catch`
+- Don't mutate objects or arrays received as arguments
+- Don't leave debugging `console.log` calls behind
+- Naming: camelCase for functions and variables, PascalCase for classes, types and components, UPPER_SNAKE_CASE for fixed constants
+- Leave formatting to Prettier; don't align things by hand
 
-## 禁止事項
+## Prohibited
 
-- 資格情報、APIキー、トークンをコードに直書きしない
-- クライアントに公開される環境変数（`VITE_`、`NEXT_PUBLIC_` など）に秘密情報を入れない
-- `.env` や認証情報ファイルをコミットしない
-- ロックファイルを手で編集しない
-- テストを通すためにテスト側を弱めない（`.skip`、スナップショットの安易な更新を含む）
-- `eslint-disable`、`@ts-ignore` で警告を黙らせない
+- Don't hard-code credentials, API keys or tokens
+- Don't put secrets in environment variables exposed to the client (`VITE_`, `NEXT_PUBLIC_`, etc.)
+- Don't commit `.env` files or credential files
+- Don't edit lockfiles by hand
+- Don't weaken tests to make them pass (including `.skip` and careless snapshot updates)
+- Don't silence warnings with `eslint-disable` or `@ts-ignore`
 
-## 依頼していない変更をしない
+## Don't make changes nobody asked for
 
-依頼された範囲外のリファクタリング、フォーマット変更、依存追加は行わないこと。
-必要だと判断した場合は、実行せずに提案として報告する。
+Don't refactor, reformat or add dependencies outside the requested scope.
+If you think one is needed, propose it in your report instead of doing it.

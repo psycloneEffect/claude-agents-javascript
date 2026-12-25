@@ -1,56 +1,56 @@
 ---
 name: naming-review
-description: JavaScript / TypeScript の命名規則（camelCase / PascalCase / UPPER_SNAKE_CASE）の統一をチェックする。「命名チェック」「/naming-review」で使用。
+description: Checks that JavaScript / TypeScript naming conventions (camelCase / PascalCase / UPPER_SNAKE_CASE) are applied consistently. Use for "check the naming" or "/naming-review".
 metadata:
   version: "1.0.0"
 ---
 
 # naming-review
 
-## 概要
-関数・変数・クラス・型の名前が規約に沿っているかを検査する。規約違反の機械判定はスクリプト、名前の「意味の妥当性」（`data`, `tmp`, `flag` のような曖昧名）は Claude が判断する。
+## Overview
+Checks whether the names of functions, variables, classes and types follow the conventions. A script detects convention violations mechanically; Claude judges whether names make sense (vague names such as `data`, `tmp` or `flag`).
 
-## 使うタイミング
-- 命名の揺れが気になるとき、新メンバーのコードレビュー
-- `/naming-review [パス]`
+## When to use
+- When naming feels inconsistent, or when reviewing code from a new team member
+- `/naming-review [path]`
 
-## 手順
-1. プロジェクト固有の規約（ESLint の `camelcase` / `@typescript-eslint/naming-convention`、`CLAUDE.md`）があれば読み、そちらを優先する。
-2. 補助スクリプトを実行する。
+## Steps
+1. If the project has its own conventions (ESLint's `camelcase` / `@typescript-eslint/naming-convention`, `CLAUDE.md`), read them; they take precedence.
+2. Run the helper script.
    ```bash
-   node .claude/skills/naming-review/scripts/naming-review.mjs <パス ...>
+   node .claude/skills/naming-review/scripts/naming-review.mjs <path ...>
    ```
-3. 追加で確認する: 曖昧名、略語の揺れ（`usr`/`user`）、真偽値の接頭辞（`is`/`has`）、イベントハンドラ（`onX` は props、`handleX` は実装）、フック（`use` で始まる）、単数・複数の不一致、ファイル名の規則の混在。
-4. リネーム案は影響範囲（参照箇所数）とともに提示する。公開 API のリネームは破壊的変更である旨を明記。
+3. Also check: vague names, inconsistent abbreviations (`usr`/`user`), boolean prefixes (`is`/`has`), event handlers (`onX` for props, `handleX` for implementations), hooks (start with `use`), singular / plural mismatches, and mixed file-naming rules.
+4. Present rename suggestions with their impact (number of references). State that renaming a public API is a breaking change.
 
-## 既定の規約
-| 種別 | 規約 |
+## Default conventions
+| Kind | Convention |
 |---|---|
-| 関数・メソッド・`let` / `var` 変数 | camelCase |
-| React などのコンポーネント、コンストラクタ関数 | camelCase または PascalCase |
-| `const` | camelCase または UPPER_SNAKE_CASE（クラス・スキーマ・`require` の結果などは PascalCase も可） |
-| クラス、TypeScript の `interface` / `type` / `enum` | PascalCase |
+| Functions, methods, `let` / `var` variables | camelCase |
+| Components (React and others), constructor functions | camelCase or PascalCase |
+| `const` | camelCase or UPPER_SNAKE_CASE (PascalCase is also allowed for classes, schemas, `require` results and the like) |
+| Classes; TypeScript `interface` / `type` / `enum` | PascalCase |
 
-チーム規約に合わせる場合は `naming-review.mjs` の `POLICY` を変える。先頭の `_` `$` `#` は無視する。
+To match your team's conventions, change `POLICY` in `naming-review.mjs`. Leading `_`, `$` and `#` are ignored.
 
-## 出力フォーマット
+## Output format
 ```markdown
-## 命名レビュー
-### 規約違反
-| 場所 | 種別 | 名前 | 期待規約 | 修正案 | 参照箇所数 |
-### 意味的な改善提案
-| 名前 | 問題 | 提案 |
+## Naming review
+### Convention violations
+| Location | Kind | Name | Expected convention | Suggested fix | References |
+### Suggestions for clearer names
+| Name | Problem | Suggestion |
 ```
 
-## 制約・注意
-- 引数名、分割代入で受けた名前、オブジェクトのキーは対象外（外部 API の仕様で決まることが多いため）。厳密さが必要なら ESLint を併用する。
-- 終了コード: 違反があれば 1、引数の誤りは 2。
+## Constraints and notes
+- Parameter names, names received through destructuring, and object keys aren't checked (they are often dictated by external APIs). Use ESLint as well if you need strictness.
+- Exit codes: 1 if there are violations, 2 for invalid arguments.
 
-## バージョン管理（SemVer）
-- MAJOR: デフォルト規約の変更、出力フォーマットの非互換変更
-- MINOR: シンボル種別の追加
-- PATCH: 抽出・判定の誤り修正
+## Versioning (SemVer)
+- MAJOR: changes to the default conventions; incompatible changes to the output format
+- MINOR: new symbol kinds
+- PATCH: fixes to extraction or judgment errors
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の naming-review 1.0.0 を移植。コンポーネントと型の規約を追加） |
+| 1.0.0 | 2026-12-18 | Initial release (port of naming-review 1.0.0 from claude-agents-python, with added conventions for components and types) |

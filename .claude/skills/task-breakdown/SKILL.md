@@ -1,59 +1,59 @@
 ---
 name: task-breakdown
-description: 大きなタスクをサブタスクに分解し、検証した上で Issue 化する（Markdown または gh コマンドとして出力）。「タスク分解して」「Issue に切って」「/task-breakdown」で使用。
+description: Breaks a large task into subtasks, validates them and turns them into issues (output as Markdown or gh commands). Use for "break down this task", "split this into issues" or "/task-breakdown".
 metadata:
   version: "1.0.0"
 ---
 
 # task-breakdown
 
-## 概要
-大きなタスク（エピック）を、1 Issue = 1 PR で完結する粒度のサブタスクに分解する。分解そのものは Claude が要件とコードベースから行い、その結果を JSON で受け取ったスクリプトが **粒度・完了条件・依存関係の循環** を検証してから Issue 形式に出力する。
+## Overview
+Breaks a large task (epic) into subtasks sized so that one issue = one PR. Claude does the breakdown itself from the requirements and the codebase. The script takes the result as JSON, validates **task size, acceptance criteria and circular dependencies**, and then outputs it as issues.
 
-## 使うタイミング
-- 新機能の着手前、見積もり、スプリント計画
-- `/task-breakdown <タスクの説明 or 要件ファイル>`
+## When to use
+- Before starting a new feature, estimating, sprint planning
+- `/task-breakdown <task description or requirements file>`
 
-## 手順
-1. 要件を読み、不明点（スコープ外、非機能要件、期限）があれば先にユーザーへ確認する。
-2. 関連コードを調べ、以下の方針で分解して `tasks.json` を作る。
-   - 葉タスクは 1 日（8h）以内、レビュー可能な単位
-   - 各タスクに **完了条件（受け入れ条件）** を 1 つ以上
-   - 依存関係は `depends_on` に ID で記述（スキーマ・型 → API → UI の順など）
-3. 補助スクリプトで検証し、エラーがあれば分解をやり直す。
+## Steps
+1. Read the requirements. If anything is unclear (out-of-scope items, non-functional requirements, deadlines), ask the user first.
+2. Look through the related code, break the task down along these lines and write `tasks.json`.
+   - Leaf tasks take one day (8h) or less and can be reviewed as a unit
+   - Each task has at least one **acceptance criterion**
+   - Dependencies are listed by ID in `depends_on` (e.g. schema and types → API → UI)
+3. Validate with the helper script. If there are errors, redo the breakdown.
    ```bash
    node .claude/skills/task-breakdown/scripts/task-breakdown.mjs tasks.json
    node .claude/skills/task-breakdown/scripts/task-breakdown.mjs tasks.json --format gh
    ```
-4. 出力（Markdown か `gh issue create` コマンド）をユーザーに提示する。**Issue の作成はユーザーの確認後**に行う。
+4. Show the output (Markdown or `gh issue create` commands) to the user. Create issues **only after the user confirms**.
 
-入力 JSON の形式:
+Input JSON format:
 ```json
 {
-  "id": "EPIC", "title": "注文履歴の CSV 出力",
+  "id": "EPIC", "title": "CSV export of order history",
   "children": [
-    {"id": "T1", "title": "注文履歴取得クエリに期間条件を追加", "estimate_h": 4,
-     "acceptance": ["期間外の注文が含まれない"], "labels": ["backend"]},
-    {"id": "T2", "title": "CSV エクスポート API", "estimate_h": 6, "depends_on": ["T1"],
-     "acceptance": ["Content-Type が text/csv", "10 万件で 5 秒以内"]}
+    {"id": "T1", "title": "Add a date range condition to the order history query", "estimate_h": 4,
+     "acceptance": ["Orders outside the range are not included"], "labels": ["backend"]},
+    {"id": "T2", "title": "CSV export API", "estimate_h": 6, "depends_on": ["T1"],
+     "acceptance": ["Content-Type is text/csv", "100,000 rows within 5 seconds"]}
   ]
 }
 ```
 
-## 出力フォーマット
-- `--format markdown`: 合計見積もり、着手順、各サブタスク（完了条件チェックリスト・依存・見積もり）
-- `--format gh`: `gh issue create` コマンド列（bash 用。実行前にユーザーが確認）
+## Output format
+- `--format markdown`: total estimate, work order, and each subtask (acceptance checklist, dependencies, estimate)
+- `--format gh`: a series of `gh issue create` commands (for bash; the user reviews them before running)
 
-## 制約・注意
-- 見積もりは Claude の推定値であり、チームの実績値で補正が必要。
-- 依存は葉タスク間のみ指定可能（エピック単位の依存は非対応）。
-- 終了コード: 検証エラーは 1、JSON の不備は 2。
+## Constraints and notes
+- Estimates are Claude's guesses and need adjusting with the team's actual figures.
+- Dependencies can only be set between leaf tasks (dependencies between epics aren't supported).
+- Exit codes: 1 for validation errors, 2 for invalid JSON.
 
-## バージョン管理（SemVer）
-- MAJOR: 入力 JSON スキーマ・出力形式の非互換変更
-- MINOR: 検証・出力形式（Jira 等）の追加
-- PATCH: 検証ロジックの修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the input JSON schema or output format
+- MINOR: new validations or output formats (Jira, etc.)
+- PATCH: fixes to validation logic
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の task-breakdown 1.0.0 を移植） |
+| 1.0.0 | 2026-12-18 | Initial release (port of task-breakdown 1.0.0 from claude-agents-python) |

@@ -1,59 +1,59 @@
 ---
 name: type-strengthen
-description: TypeScript の型を強化し（any 排除・型ガード追加・strict 設定の確認）、JavaScript には JSDoc + checkJs で型検査を導入する。「型を厳しくして」「any を消して」「JS に型を付けたい」「/type-strengthen」で使用。
+description: Strengthens TypeScript types (removing any, adding type guards, checking strict settings), and brings type checking to JavaScript with JSDoc + checkJs. Use for "make the types stricter", "get rid of any", "add types to JS" or "/type-strengthen".
 metadata:
   version: "1.0.0"
 ---
 
 # type-strengthen
 
-## 概要
-TypeScript では `any`、`as any`、`@ts-ignore`、非 null アサーション（`!`）、戻り値型のない export 関数を検出する。JavaScript では JSDoc の型がない export 関数と、検査されない型（`{*}` など）を検出する。あわせて `tsconfig.json` / `jsconfig.json` の strict 系オプションを監査する。置き換え先の型は Claude が実装と利用箇所から設計する。
+## Overview
+In TypeScript, detects `any`, `as any`, `@ts-ignore`, non-null assertions (`!`) and exported functions without return types. In JavaScript, detects exported functions without JSDoc types and types that aren't checked (`{*}` and the like). It also audits the strict-family options in `tsconfig.json` / `jsconfig.json`. Claude designs the replacement types from the implementation and its call sites.
 
-## 使うタイミング
-- 型安全性の底上げ、`strict` や `checkJs` の有効化の準備、ランタイムエラーの予防
-- `/type-strengthen [パス]`
+## When to use
+- Raising type safety, preparing to enable `strict` or `checkJs`, preventing runtime errors
+- `/type-strengthen [path]`
 
-## 手順
-1. 補助スクリプトで弱い型の箇所と設定の監査結果を得る。
+## Steps
+1. Get the weakly typed locations and the config audit from the helper script.
    ```bash
    node .claude/skills/type-strengthen/scripts/type-strengthen.mjs src
    ```
-2. 各箇所の置き換え方針を決める。
-   - 外部入力（API レスポンス・`JSON.parse`）: `unknown` + 型ガード、またはスキーマ検証（Zod 等）
-   - 汎用関数: ジェネリクス（JavaScript では `@template`）
-   - 状態の分岐: 判別可能なユニオン + 網羅性チェック（`never`）
-   - リテラルの型を保ったまま検査: `satisfies`
-3. 変更後に `tsc --noEmit` を実行し、新たな型エラーがないことを確認する（ユーザー環境で実行できない場合は依頼する）。
-4. 未導入のプロジェクトでは、一括有効化ではなく段階導入の計画を提案する。
+2. Decide how to replace each one.
+   - External input (API responses, `JSON.parse`): `unknown` + a type guard, or schema validation (Zod, etc.)
+   - Generic functions: generics (`@template` in JavaScript)
+   - State branches: discriminated unions + an exhaustiveness check (`never`)
+   - Checking while keeping literal types: `satisfies`
+3. After the change, run `tsc --noEmit` and confirm there are no new type errors (ask the user if it can't be run in their environment).
+4. For projects that haven't adopted these settings, propose a gradual rollout plan rather than enabling everything at once.
 
-## JavaScript プロジェクトでの進め方
-TypeScript へ移行しなくても型検査はできる。
+## Working in a JavaScript project
+Type checking works without migrating to TypeScript.
 
-1. `typescript` を devDependencies に加え、`{ "compilerOptions": { "allowJs": true, "checkJs": false, "noEmit": true, "strict": true } }` から始める
-2. 重要なファイルから `// @ts-check` を付け、JSDoc で型を書く
-3. 大半のファイルが通ったら `checkJs: true` にし、残りだけ `// @ts-nocheck` で除外する
+1. Add `typescript` to devDependencies and start with `{ "compilerOptions": { "allowJs": true, "checkJs": false, "noEmit": true, "strict": true } }`
+2. Add `// @ts-check` to the most important files first, and write types in JSDoc
+3. Once most files pass, set `checkJs: true` and exclude only the rest with `// @ts-nocheck`
 
-## 出力フォーマット
+## Output format
 ```markdown
-## 型強化レポート
-### tsconfig / jsconfig 監査
-### 弱い型（件数: ルール別）
-### 修正案
-| 場所 | Before | After | 影響範囲 |
-### 段階導入計画（未有効の場合）
+## Type strengthening report
+### tsconfig / jsconfig audit
+### Weak types (count per rule)
+### Suggested fixes
+| Location | Before | After | Impact |
+### Gradual rollout plan (if not yet enabled)
 ```
 
-## 制約・注意
-- 軽量スキャナによる検出のため漏れがある。正確な網羅には `@typescript-eslint/no-explicit-any` 等の Lint ルールを併用。
-- 設定ファイルの `extends` 先は解析しない。
-- `exactOptionalPropertyTypes` は既存コードへの影響が大きい。導入は最後に回すことを推奨。
+## Constraints and notes
+- Detection uses a lightweight scanner and misses things. For complete coverage, also use lint rules such as `@typescript-eslint/no-explicit-any`.
+- Configs referenced through `extends` aren't analyzed.
+- `exactOptionalPropertyTypes` has a large impact on existing code. Adopting it last is recommended.
 
-## バージョン管理（SemVer）
-- MAJOR: 推奨設定の変更、出力形式の非互換変更
-- MINOR: ルール追加
-- PATCH: 誤検知修正
+## Versioning (SemVer)
+- MAJOR: changes to the recommended settings; incompatible changes to the output format
+- MINOR: new rules
+- PATCH: false-positive fixes
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の type-strengthen 1.0.0 を移植。JavaScript の JSDoc 型検査に対応） |
+| 1.0.0 | 2026-12-18 | Initial release (port of type-strengthen 1.0.0 from claude-agents-python, with support for JSDoc type checking in JavaScript) |

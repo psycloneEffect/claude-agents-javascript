@@ -1,69 +1,69 @@
 ---
 name: code-review
-description: JavaScript / TypeScript のコードを、可読性・正しさ・セキュリティ・パフォーマンスの観点で統一的にレビューする。「レビューして」「/code-review」で使用。
+description: Reviews JavaScript / TypeScript code consistently for readability, correctness, security and performance. Use for "review this" or "/code-review".
 metadata:
   version: "1.0.0"
 ---
 
 # code-review
 
-## 概要
-レビュー観点を統一し、誰がレビューしても同じ粒度の指摘が出るようにする。機械的に判定できる部分は補助スクリプトで検出し、設計判断や文脈依存の指摘は Claude が行う。
+## Overview
+Makes reviews consistent, so that findings come out at the same level of detail whoever reviews. A helper script detects what can be judged mechanically; Claude handles design decisions and context-dependent findings.
 
-## 使うタイミング
-- PR・差分・指定ファイルのレビュー依頼
-- `/code-review [パス]`
+## When to use
+- Requests to review a PR, a diff or specific files
+- `/code-review [path]`
 
-## 手順
-1. 同じフォルダの [checklist.md](checklist.md) を読む。「§4 チーム固有の規約」と「§5 よくある指摘パターン」を最優先の観点とする。
-2. 対象を確定する（引数のパス、なければ `git diff --name-only` の変更ファイル）。
-3. 補助スクリプトで機械的な所見を得る。
+## Steps
+1. Read [checklist.md](checklist.md) in the same folder. Give top priority to "§4 Team conventions" and "§5 Common findings".
+2. Settle the target (the path argument, or else the changed files from `git diff --name-only`).
+3. Get the mechanical findings from the helper script.
    ```bash
-   node .claude/skills/code-review/scripts/review.mjs <ファイル ...>
+   node .claude/skills/code-review/scripts/review.mjs <file ...>
    ```
-4. 所見を起点に、`checklist.md` の §1〜§3 に沿って以下を確認する。
-   - 可読性: 責務の分離、命名の意図、コメントと実装の乖離
-   - 正しさ: await 漏れ、`this` の喪失、破壊的変更、null / undefined の扱い
-   - セキュリティ: 入力検証、認可漏れ、秘密情報の扱い
-   - パフォーマンス: 計算量、I/O の回数、不要な再レンダー
-5. 「出力フォーマット」に従い、重大度順に報告する。指摘には必ず根拠（行番号）と修正案を付け、該当する checklist の項目番号（例: `P-02`）があれば併記する。
-6. 同じ指摘を 2 回以上した場合は、`checklist.md` の §4 か §5 への追記をユーザーに提案する（スキルを育てる）。
+4. Starting from those findings, check the following along §1–§3 of `checklist.md`.
+   - Readability: separation of responsibilities, intent in names, comments that drifted from the code
+   - Correctness: missing await, lost `this`, mutation, handling of null / undefined
+   - Security: input validation, missing authorization, handling of secrets
+   - Performance: complexity, number of I/O calls, unnecessary re-renders
+5. Report in order of severity, following "Output format". Every finding needs evidence (line numbers) and a suggested fix, plus the matching checklist item number (for example `P-02`) if there is one.
+6. If you raise the same finding twice or more, suggest adding it to §4 or §5 of `checklist.md` (this is how the skill grows).
 
-## 検出ルール
-| ID | 重大度 | 内容 |
+## Detection rules
+| ID | Severity | What |
 |---|---|---|
-| CR001 | Medium | 50 行を超える関数（テストファイルを除く） |
-| CR002 | Low | 4 段を超えるネスト |
-| CR003 | High | 秘密情報のハードコード |
-| CR004 | Low | 多重ループ（`map` / `forEach` などを含む） |
-| CR005 | Medium | 空の `catch`（理由のコメントがあれば除く） |
-| CR006 | Low | `==` / `!=`（`== null` を除く） |
+| CR001 | Medium | Functions over 50 lines (excluding test files) |
+| CR002 | Low | Nesting deeper than 4 levels |
+| CR003 | High | Hard-coded secrets |
+| CR004 | Low | Nested loops (including `map` / `forEach` and similar) |
+| CR005 | Medium | Empty `catch` (unless a comment gives the reason) |
+| CR006 | Low | `==` / `!=` (except `== null`) |
 | CR007 | Low | `var` |
 | CR008 | Medium | `forEach(async ...)` |
-| CR009 | Medium | `debugger` の残留 |
+| CR009 | Medium | Leftover `debugger` |
 
-ルールは `review.mjs` の `RULES` 配列にデータとして並ぶ。`{ id, category, severity, check(src) }` を足せば追加できる。ESLint で同じ規則を有効にしているプロジェクトでは、ESLint の結果を優先する。
+The rules are listed as data in the `RULES` array of `review.mjs`. Add an entry `{ id, category, severity, check(src) }` to add a rule. In projects where ESLint enables the same rule, ESLint's result takes precedence.
 
-## 出力フォーマット
+## Output format
 ```markdown
-## レビュー結果: <対象>
-### サマリー
+## Review: <target>
+### Summary
 High: n / Medium: n / Low: n
-### 指摘
-| 重大度 | 観点 | 場所 | 内容 | 修正案 | checklist |
-### 良い点
-- （1〜3点）
+### Findings
+| Severity | Aspect | Location | Finding | Suggested fix | Checklist |
+### Good points
+- (one to three)
 ```
 
-## 制約・注意
-- 検出は軽量スキャナによるヒューリスティックで、誤検知・見逃しを含む。結果をそのまま結論にしない。
-- 終了コード: High があれば 1（CI での利用を想定）、引数の誤りは 2。
+## Constraints and notes
+- Detection is heuristic, using a lightweight scanner, and includes false positives and misses. Don't treat the results as conclusions.
+- Exit codes: 1 if there are High findings (intended for CI), 2 for invalid arguments.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力フォーマット・CLI 引数・終了コードの非互換変更
-- MINOR: ルール・チーム規約の追加
-- PATCH: 誤検知修正・文言修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the output format, CLI arguments or exit codes
+- MINOR: new rules or team conventions
+- PATCH: false-positive fixes and wording changes
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の code-review 1.2.0 を JS/TS 用に移植） |
+| 1.0.0 | 2026-12-18 | Initial release (port of code-review 1.2.0 from claude-agents-python to JS/TS) |

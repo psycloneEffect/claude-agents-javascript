@@ -1,45 +1,45 @@
 ---
 name: doc-gen
-description: JavaScript / TypeScript の JSDoc / TSDoc を生成する。「ドキュメントコメントを書いて」「JSDoc 追加」「/doc-gen」で使用。
+description: Generates JSDoc / TSDoc for JavaScript / TypeScript. Use for "write doc comments", "add JSDoc" or "/doc-gen".
 metadata:
   version: "1.0.0"
 ---
 
 # doc-gen
 
-## 概要
-JSDoc のない公開関数・クラス・メソッドを検出し、シグネチャから骨組みを生成する。説明文（何をするか、なぜ必要か）は Claude が実装を読んで書く。形式の統一はスクリプト、内容の正確さは Claude が担う。
+## Overview
+Finds public functions, classes and methods without JSDoc and generates skeletons from their signatures. Claude reads the implementation and writes the descriptions (what it does, why it's needed). The script keeps the format consistent; Claude is responsible for accuracy.
 
-## 使うタイミング
-- 公開 API のドキュメント整備、ドキュメント未記載の関数の一括補完
-- `/doc-gen <パス>`
+## When to use
+- Documenting a public API, filling in undocumented functions in bulk
+- `/doc-gen <path>`
 
-## 手順
-1. プロジェクトの既存スタイルを確認する（型を書くか、`@example` の有無、ESLint の `jsdoc` プラグイン設定）。既存スタイルが最優先。
-2. 補助スクリプトで未記載箇所と骨組みを得る。JavaScript は型付きの JSDoc、TypeScript は型なしの TSDoc になる。
+## Steps
+1. Check the project's existing style (whether types are written, whether `@example` is used, the ESLint `jsdoc` plugin settings). The existing style comes first.
+2. Get the undocumented items and their skeletons from the helper script. JavaScript gets typed JSDoc; TypeScript gets untyped TSDoc.
    ```bash
    node .claude/skills/doc-gen/scripts/doc-gen.mjs src
    ```
-   export されていないものも含めるなら `--all`、形式を固定するなら `--style jsdoc|tsdoc` を付ける。
-3. 各骨組みの `TODO` を埋める。
-   - 1 行目: 何をするか（動詞で始める、実装の言い換えにしない）
-   - 引数の単位・許容範囲、戻り値の意味、送出するエラー（reject を含む）、副作用
-   - JavaScript の `*` 型は、実装を読んで具体的な型に置き換える
-4. ファイルへ挿入し、差分をユーザーに提示する。既存のコメントは上書きしない。
+   Add `--all` to include items that aren't exported, or `--style jsdoc|tsdoc` to force a style.
+3. Fill in each skeleton's `TODO`.
+   - First line: what it does (start with a verb; don't just restate the code)
+   - Units and allowed ranges of parameters, meaning of the return value, errors thrown (including rejections), side effects
+   - In JavaScript, replace `*` types with concrete types after reading the implementation
+4. Insert them into the files and show the diff to the user. Don't overwrite existing comments.
 
-## 出力フォーマット
-- 挿入後のファイル差分（unified diff）
-- 末尾に「追記した関数 n 件 / 仕様不明で要確認の項目」
+## Output format
+- The file diff after insertion (unified diff)
+- Followed by "n functions documented / items needing confirmation because the spec is unclear"
 
-## 制約・注意
-- `@throws` は関数自身が `throw new X()` するものだけを拾う。呼び出し先から伝わる例外は Claude が補う。
-- 実装と矛盾する説明を書かない。不明点は推測せず `TODO(要確認)` として残す。
+## Constraints and notes
+- `@throws` only picks up what the function itself throws with `throw new X()`. Claude adds exceptions that propagate from callees.
+- Don't write descriptions that contradict the implementation. Leave anything unclear as `TODO(confirm)` instead of guessing.
 
-## バージョン管理（SemVer）
-- MAJOR: デフォルトスタイルの変更、出力形式の非互換変更
-- MINOR: スタイルの追加
-- PATCH: 抽出・整形の不具合修正
+## Versioning (SemVer)
+- MAJOR: changes to the default style; incompatible changes to the output format
+- MINOR: new styles
+- PATCH: fixes to extraction or formatting
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の doc-gen 1.0.0 を移植。アロー関数・メソッド・クラスに対応） |
+| 1.0.0 | 2026-12-18 | Initial release (port of doc-gen 1.0.0 from claude-agents-python, with support for arrow functions, methods and classes) |

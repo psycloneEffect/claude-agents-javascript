@@ -1,65 +1,65 @@
 ---
 name: perf-review
-description: N+1 問題・直列 await・線形探索の繰り返し・同期 I/O など、JavaScript / TypeScript の性能劣化を指摘するレビュー。「遅い原因を見て」「/perf-review」で使用。
+description: A review that points out JavaScript / TypeScript performance problems such as N+1 queries, sequential awaits, repeated linear searches and synchronous I/O. Use for "find out why this is slow" or "/perf-review".
 metadata:
   version: "1.0.0"
 ---
 
 # perf-review
 
-## 概要
-典型的なパフォーマンス劣化パターンを指摘する。計測なしに断定せず、「疑い」と「計測方法」をセットで提示する。
+## Overview
+Points out typical performance-degradation patterns. It doesn't draw conclusions without measurement; each "suspicion" comes with a "way to measure it".
 
-## 使うタイミング
-- レスポンス劣化の調査、データ量が増える機能のレビュー
-- `/perf-review [パス]`
+## When to use
+- Investigating slow responses, reviewing features whose data volume will grow
+- `/perf-review [path]`
 
-## 手順
-1. 補助スクリプトでパターンを検出する。
+## Steps
+1. Detect the patterns with the helper script.
    ```bash
-   node .claude/skills/perf-review/scripts/perf-review.mjs <パス ...>
+   node .claude/skills/perf-review/scripts/perf-review.mjs <path ...>
    ```
-2. 各所見について以下を確認する。
-   - ループの反復回数が入力サイズに比例するか（定数回なら優先度を下げる）
-   - ORM の関連読み込み（Prisma の `include`、TypeORM の `relations`、DataLoader 等）の有無
-   - 直列の `await` に順序の依存があるか（あれば並列化しない）
-3. スクリプトの対象外を確認する。
-   - フロントエンド: 不要な再レンダー、巨大な依存の import、画像・フォント、`useEffect` での多段取得
-   - メモリ: 解除されないリスナー・タイマー、上限のないキャッシュ
-4. 改善案には **期待される計算量・待ち時間の変化** と **検証方法** を付ける。
-   - サーバー: `node --cpu-prof`、クエリログの件数、`EXPLAIN ANALYZE`
-   - ブラウザ: DevTools の Performance、React Profiler、Lighthouse、バンドル分析
-5. 推測だけで大規模な書き換えを提案しない。計測が先。
+2. For each finding, check:
+   - Whether the loop's iteration count grows with the input size (lower the priority if it's a constant)
+   - Whether the ORM loads relations eagerly (Prisma's `include`, TypeORM's `relations`, DataLoader, etc.)
+   - Whether sequential `await`s depend on each other's order (if they do, don't parallelize)
+3. Check what the script doesn't cover.
+   - Frontend: unnecessary re-renders, importing huge dependencies, images and fonts, chained fetches in `useEffect`
+   - Memory: listeners and timers that are never released, caches without a limit
+4. Attach **the expected change in complexity or latency** and **how to verify it** to every suggestion.
+   - Server: `node --cpu-prof`, query counts in the query log, `EXPLAIN ANALYZE`
+   - Browser: DevTools Performance, React Profiler, Lighthouse, bundle analysis
+5. Don't propose large rewrites on a guess. Measure first.
 
-## 検出ルール
-| ID | 内容 |
+## Detection rules
+| ID | What |
 |---|---|
-| PR001 | ループ内の DB / HTTP 呼び出し（N+1） |
-| PR002 | ループ内の `includes` / `find` / `indexOf` の繰り返し |
-| PR003 | `reduce` の中で `{ ...acc }` / `acc.concat()` により毎回コピー |
-| PR004 | `for` ループ内の直列 `await` |
-| PR005 | 多重ループ |
-| PR006 | async 関数・リクエスト処理の中の同期 I/O（`readFileSync` など） |
+| PR001 | Database / HTTP calls inside a loop (N+1) |
+| PR002 | Repeated `includes` / `find` / `indexOf` inside a loop |
+| PR003 | Copying the accumulator on every step with `{ ...acc }` / `acc.concat()` inside `reduce` |
+| PR004 | Sequential `await` inside a `for` loop |
+| PR005 | Nested loops |
+| PR006 | Synchronous I/O (`readFileSync`, etc.) inside async functions or request handling |
 | PR007 | `SELECT *` |
 
-同じ行に複数当たった場合は、より具体的なルールだけを報告する。ルールは `perf-review.mjs` の `RULES` に追加する。
+When several rules hit the same line, only the most specific one is reported. Add rules to `RULES` in `perf-review.mjs`.
 
-## 出力フォーマット
+## Output format
 ```markdown
-## パフォーマンスレビュー
-| 優先度 | 場所 | 問題 | 計算量・待ち時間の変化 | 改善案 | 検証方法 |
+## Performance review
+| Priority | Location | Problem | Change in complexity / latency | Suggested fix | How to verify |
 ```
 
-## 制約・注意
-- PR001 は変数名（`db` / `prisma` / `userRepository` など）とメソッド名、PR002 は変数の宣言位置による推定。`Set` や文字列への検索を誤検知することがある。
-- 文字列の `+=` 連結は対象外。主要な JavaScript エンジンは内部で最適化しており、通常は問題にならない。
-- 実データ量が不明な場合は優先度を「要計測」とし、断定しない。
+## Constraints and notes
+- PR001 guesses from variable names (`db` / `prisma` / `userRepository`, etc.) and method names; PR002 guesses from where variables are declared. Searches in a `Set` or a string can be false positives.
+- String concatenation with `+=` isn't covered. Major JavaScript engines optimize it internally, and it's usually not a problem.
+- If the real data volume is unknown, set the priority to "needs measurement" and don't draw conclusions.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力フォーマット・CLI の非互換変更
-- MINOR: ルール追加・対応 ORM の追加
-- PATCH: 誤検知修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the output format or CLI
+- MINOR: new rules, support for more ORMs
+- PATCH: false-positive fixes
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の perf-review 1.0.0 を移植。非同期・イベントループ関連のルールを追加） |
+| 1.0.0 | 2026-12-18 | Initial release (port of perf-review 1.0.0 from claude-agents-python, with added rules for async code and the event loop) |

@@ -1,59 +1,59 @@
 ---
 name: sql-optimize
-description: スロークエリの改善提案とインデックス設計レビューを行う。JS/TS に埋め込まれた SQL も対象。「SQL を速くして」「インデックス見て」「/sql-optimize」で使用。
+description: Suggests improvements for slow queries and reviews index design, including SQL embedded in JS/TS. Use for "make this SQL faster", "check the indexes" or "/sql-optimize".
 metadata:
   version: "1.0.0"
 ---
 
 # sql-optimize
 
-## 概要
-SQL ファイル・スロークエリログ・JS/TS 内の SQL 文字列から、インデックスが効かない書き方（前方ワイルドカード LIKE、列への関数適用など）を検出し、WHERE / ORDER BY の列からインデックス候補を提案する。最終判断は実行計画（`EXPLAIN` / `EXPLAIN ANALYZE`）で行う。
+## Overview
+Detects patterns that prevent index use (leading-wildcard LIKE, functions applied to columns, and so on) in SQL files, slow-query logs and SQL strings in JS/TS, and suggests candidate indexes from the WHERE / ORDER BY columns. The final call is made with the execution plan (`EXPLAIN` / `EXPLAIN ANALYZE`).
 
-## 使うタイミング
-- スロークエリの改善、新規テーブル・クエリのインデックス設計レビュー
-- `/sql-optimize <.sql / ログ / JS・TS のパス> [--dialect postgres|mysql]`
+## When to use
+- Improving slow queries, reviewing index design for new tables and queries
+- `/sql-optimize <path to .sql / log / JS or TS> [--dialect postgres|mysql]`
 
-## 手順
-1. 対象クエリと、可能なら以下をユーザーから取得する: DDL（既存インデックス）、テーブル行数、`EXPLAIN ANALYZE` の結果。
-2. 補助スクリプトでアンチパターンとインデックス候補を得る。
+## Steps
+1. Get the target queries and, if possible, the following from the user: the DDL (existing indexes), table row counts and `EXPLAIN ANALYZE` output.
+2. Get anti-patterns and candidate indexes from the helper script.
    ```bash
    node .claude/skills/sql-optimize/scripts/sql-optimize.mjs queries.sql
    node .claude/skills/sql-optimize/scripts/sql-optimize.mjs src/repositories --dialect mysql
    ```
-3. ORM が組み立てる SQL はソースに現れない。実際の SQL をログに出してから渡す。
+3. SQL built by an ORM doesn't appear in the source. Log the actual SQL first, then pass it in.
    - Prisma: `new PrismaClient({ log: ['query'] })`
-   - Drizzle: `drizzle(client, { logger: true })`、個別のクエリは `.toSQL()`
-   - TypeORM: `logging: ['query']` / Knex: `.toSQL()` または `debug: true`
-4. 実行計画を読み、ボトルネック（Seq Scan / filesort / 推定行数のずれ）を特定する。
-5. 改善案ごとに「書き換え後 SQL」「追加/変更インデックスの DDL と、ORM のスキーマ定義での書き方」「書き込み性能・容量へのトレードオフ」を示す。
-6. 本番 DB でのインデックス作成は、ロックの影響（PostgreSQL は `CREATE INDEX CONCURRENTLY`、MySQL は Online DDL 可否）を明記し、実行はユーザーに委ねる。
+   - Drizzle: `drizzle(client, { logger: true })`, or `.toSQL()` for a single query
+   - TypeORM: `logging: ['query']` / Knex: `.toSQL()` or `debug: true`
+4. Read the execution plan and find the bottleneck (Seq Scan / filesort / misestimated row counts).
+5. For each suggestion, show "the rewritten SQL", "the DDL for added or changed indexes, and how to declare them in the ORM schema" and "the trade-offs for write performance and storage".
+6. For index creation on a production database, state the locking impact (`CREATE INDEX CONCURRENTLY` in PostgreSQL, whether Online DDL is possible in MySQL) and leave running it to the user.
 
-## インデックス候補の組み方
-「等価条件列 → 範囲条件列（1 列まで）→ ORDER BY 列」の順で複合インデックスを組む一般則に従う。
+## Building candidate indexes
+Follow the general rule for composite indexes: "equality columns → range column (at most one) → ORDER BY columns".
 
-## 出力フォーマット
+## Output format
 ```markdown
-## SQL 最適化レポート
-### クエリ #n
-- 問題（実行計画の該当箇所を引用）
-- 書き換え後 SQL
-- インデックス DDL / ORM のスキーマ定義
-- トレードオフ（書き込み・容量・ロック）
-- 検証手順（EXPLAIN ANALYZE の比較）
+## SQL optimization report
+### Query #n
+- Problem (quoting the relevant part of the execution plan)
+- Rewritten SQL
+- Index DDL / ORM schema definition
+- Trade-offs (writes, storage, locks)
+- How to verify (comparing EXPLAIN ANALYZE)
 ```
 
-## 制約・注意
-- 実行計画なしの提案は仮説にすぎない。必ず `EXPLAIN ANALYZE` での比較を検証手順に含める。
-- 既存インデックスとの重複（左端一致で包含されるもの）は DDL を受け取って確認する。
-- 正規表現による軽量解析のため、CTE・ネストしたサブクエリ・ウィンドウ関数を含むクエリは抽出が不完全になる。
-- `CREATE INDEX CONCURRENTLY` はトランザクション内で実行できない。トランザクションで包むマイグレーションツールでは設定が必要。
+## Constraints and notes
+- Suggestions made without an execution plan are only hypotheses. Always include an `EXPLAIN ANALYZE` comparison in the verification steps.
+- Check for overlap with existing indexes (ones covered by a leftmost-prefix match) once you have the DDL.
+- The analysis is a lightweight regex-based one, so extraction is incomplete for queries with CTEs, nested subqueries or window functions.
+- `CREATE INDEX CONCURRENTLY` can't run inside a transaction. Migration tools that wrap migrations in transactions need configuring.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力形式・CLI の非互換変更
-- MINOR: ルール・方言対応の追加
-- PATCH: 抽出ロジックの修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the output format or CLI
+- MINOR: new rules or dialects
+- PATCH: fixes to extraction logic
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の sql-optimize 1.0.0 を移植。JS/TS 内の SQL 抽出に対応） |
+| 1.0.0 | 2026-12-18 | Initial release (port of sql-optimize 1.0.0 from claude-agents-python, with support for extracting SQL from JS/TS) |

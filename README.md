@@ -1,29 +1,29 @@
 # claude-agents-javascript
 
-JavaScript / TypeScript個人開発向けの、Claude Code用サブエージェントとスキルの定義集です。実装・テスト・レビュー・ドキュメントといった役割を7体のサブエージェントに分担させ、人間はOrchestrator（指揮役）として判断だけに専念できるようにします。
+Subagents and skills for [Claude Code](https://code.claude.com/docs), built for solo JavaScript / TypeScript development. Seven subagents split the work into roles (implementation, tests, review, documentation), so you can act as the orchestrator and only make the decisions.
 
-[claude-agents-python](https://github.com/psycloneEffect/claude-agents-python) をJavaScript / TypeScript用に作り直したものです。役割ごとの設計意図や運用サイクルは [SETUP.md](./SETUP.md) を参照してください。このREADMEは導入手順に絞っています。
+This is a JavaScript / TypeScript rework of [claude-agents-python](https://github.com/psycloneEffect/claude-agents-python). This README covers installation. The design rationale and the day-to-day workflow are in [SETUP.md](./SETUP.md).
 
 ---
 
-## 前提条件
+## Requirements
 
-| 項目 | 内容 |
+| Item | Details |
 | --- | --- |
-| Claude Code | インストール済みであること（デスクトップアプリのCodeタブ、またはCLI） |
-| 認証 | Claude サブスクリプション、または `ANTHROPIC_API_KEY` |
-| Node.js | 22以上（スキルの補助スクリプトが使います。追加パッケージは不要） |
-| 対象プロジェクト | JavaScriptまたはTypeScript。`git` 管理下だとレビュー系が本領を発揮します |
+| Claude Code | Installed (the Code tab of the desktop app, or the CLI) |
+| Authentication | A Claude subscription or `ANTHROPIC_API_KEY` |
+| Node.js | 22 or later (used by the skills' helper scripts; no packages to install) |
+| Target project | JavaScript or TypeScript. The review skills work best in a `git` repository |
 
-サブエージェントを並列で回すとトークン消費がまとまって増えます。常用するならサブスクリプション認証のほうがコストは読みやすくなります。
+Running several subagents in parallel uses noticeably more tokens. For regular use, a subscription makes the cost easier to predict.
 
 ---
 
-## インストール
+## Installation
 
-### 手順1. 定義ファイルを配置する
+### 1. Copy the definitions
 
-対象プロジェクトの `.claude/` に、エージェントとスキルをコピーします。
+Copy the agents and skills into `.claude/` in your project.
 
 ```bash
 cd /path/to/your-project
@@ -32,18 +32,18 @@ cp /path/to/claude-agents-javascript/.claude/agents/*.md .claude/agents/
 cp -r /path/to/claude-agents-javascript/.claude/skills/. .claude/skills/
 ```
 
-`skills/_shared/` は全スキルの補助スクリプトが使う共通処理です。スキルを選んでコピーする場合も、必ず一緒に置いてください。
+`skills/_shared/` holds code that every helper script uses. If you copy only some skills, copy `_shared/` with them.
 
-権限設定もひな形があります。**既に `.claude/settings.json` がある場合は上書きせず、`permissions` の中身を手で足してください。**
+There is also a template for permission settings. **If you already have `.claude/settings.json`, don't overwrite it. Add the contents of `permissions` by hand.**
 
 ```bash
 cp -n /path/to/claude-agents-javascript/.claude/settings.json .claude/settings.json
 ```
 
 <details>
-<summary>全プロジェクトで使う（個人用の <code>~/.claude</code> に置く）場合</summary>
+<summary>Installing for all projects (in your personal <code>~/.claude</code>)</summary>
 
-同名のファイルがある場合はプロジェクト側が優先されます。スキルの手順は、プロジェクトルートからの相対パス `node .claude/skills/...` で書かれているため、コピー後に置き換えが必要です。
+If a file with the same name also exists in the project, the project's copy takes precedence. The skills call their scripts with paths relative to the project root (`node .claude/skills/...`), so rewrite the paths after copying.
 
 ```bash
 mkdir -p ~/.claude/agents ~/.claude/skills
@@ -52,49 +52,49 @@ cp -r /path/to/claude-agents-javascript/.claude/skills/. ~/.claude/skills/
 perl -pi -e 's#node \.claude/skills/#node ~/.claude/skills/#g' ~/.claude/skills/*/SKILL.md
 ```
 
-確認なしで実行させたい場合は、`~/.claude/settings.json` の `permissions.allow` に `"Bash(node ~/.claude/skills/*)"` を加えます。
+To run the scripts without a confirmation prompt, add `"Bash(node ~/.claude/skills/*)"` to `permissions.allow` in `~/.claude/settings.json`.
 
-claude-agents-pythonとはエージェント名・スキル名が同じです。両方を `~/.claude` に置くと、後からコピーした方で上書きされます。両方使うなら、プロジェクトごとに配置してください。
+The agents and skills have the same names as those in claude-agents-python. If you put both in `~/.claude`, whichever you copy last overwrites the other. To use both, install them per project.
 
 </details>
 
-### 手順2. CLAUDE.md を置く
+### 2. Add CLAUDE.md
 
-プロジェクトルートに配置します。**このファイルは（組み込みの Explore と Plan を除く）全サブエージェントに読み込まれるため、共通規約はここに一元化します。** 既に `CLAUDE.md` がある場合は、必要な節だけ書き写してください。
+Put it at the project root. **This file is loaded into every subagent (except the built-in Explore and Plan), so keep shared conventions here.** If you already have a `CLAUDE.md`, copy over only the sections you need.
 
 ```bash
 cp -n /path/to/claude-agents-javascript/CLAUDE.md.template ./CLAUDE.md
 ```
 
-コピーしたら中身を自分の環境に合わせて編集してください（後述の「環境に合わせる」を参照）。
+Then edit it to match your project (see [Adapting to your project](#adapting-to-your-project)).
 
-### 手順3. Claude Code を再起動する
+### 3. Restart Claude Code
 
-**`agents` や `skills` のディレクトリを新規に作った場合、再起動が必須です。** 起動時に存在しなかったディレクトリは監視対象に入らず、そのセッションでは認識されません。
+**You must restart if you just created the `agents` or `skills` directory.** Directories that didn't exist at startup aren't watched, so that session won't pick them up.
 
-### 手順4. 動作確認
+### 4. Check the setup
 
-補助スクリプトが動くことを確かめます。
+Make sure the helper scripts run:
 
 ```bash
 node .claude/skills/dev-skills/scripts/skill-registry.mjs audit
 ```
 
-次に、プロジェクトディレクトリで Claude Code を起動し、入力欄に `@` を打ちます。補完候補に `agent-librarian`、`agent-implementer` などが並べば認識されています。実際に1体呼んで確かめます。
+Then start Claude Code in the project and type `@` in the input box. If `agent-librarian`, `agent-implementer` and so on appear in the suggestions, they have been picked up. Call one to confirm:
 
-```
-@agent-test-runner テストを回して結果を教えて
+```text
+@agent-test-runner Run the tests and tell me the result.
 ```
 
 ---
 
-## 環境に合わせる
+## Adapting to your project
 
-以下は実環境に合わせてください。ここがズレていると、エージェントが存在しないコマンドを叩こうとします。
+Align the following with your project. Otherwise the agents will try to run commands that don't exist.
 
-### 1. `package.json` の `scripts`
+### 1. `scripts` in `package.json`
 
-エージェントは `npx` ではなくnpmスクリプトを通してツールを呼びます。対象プロジェクトにない場合は足してください（下は **ESLint + Prettier + tsc + Vitest** の例。各ツールのインストールと設定は別途必要です）。
+The agents run tools through npm scripts, not `npx`. Add any that are missing. The example below assumes **ESLint + Prettier + tsc + Vitest**; you still need to install and configure those tools.
 
 ```json
 {
@@ -108,60 +108,60 @@ node .claude/skills/dev-skills/scripts/skill-registry.mjs audit
 }
 ```
 
-| 前提 | 使っていなければ差し替える |
+| Assumed | Replace with, if you use something else |
 | --- | --- |
-| ESLint + Prettier | Biome（`biome check .` / `biome format --write .`） |
-| Vitest | Jest（`jest`）、`node --test` |
-| `tsc --noEmit` | `vue-tsc --noEmit`、`astro check` など |
+| ESLint + Prettier | Biome (`biome check .` / `biome format --write .`) |
+| Vitest | Jest (`jest`), `node --test` |
+| `tsc --noEmit` | `vue-tsc --noEmit`, `astro check`, etc. |
 
-スクリプト名を揃えておけば、中身のツールを替えてもエージェント側の変更は不要です。
+As long as the script names stay the same, you can swap the tools behind them without touching the agents.
 
-`.claude/` に入る補助スクリプトが自分のプロジェクトのLintや整形の対象にならないよう、ESLintの `ignores` と `.prettierignore` に `.claude/` を加えておきます。
+Add `.claude/` to ESLint's `ignores` and to `.prettierignore`, so the helper scripts are not linted or reformatted as part of your project.
 
 ### 2. `CLAUDE.md`
 
-Node.jsの下限、モジュール形式、JavaScriptかTypeScriptか、ディレクトリ構成を実態に合わせます。
+Set the minimum Node.js version, module format, JavaScript or TypeScript, and directory layout to match your project.
 
-### 3. npm以外のパッケージマネージャー
+### 3. Package managers other than npm
 
-pnpm / yarn / bunを使う場合は、`CLAUDE.md` のコマンドと `.claude/settings.json` の `npm ...` の規則を書き換えます。エージェントはロックファイルを見てコマンドを選びますが、権限の規則は自動では変わりません。
+For pnpm, yarn or bun, update the commands in `CLAUDE.md` and the `npm ...` rules in `.claude/settings.json`. The agents pick commands from your lockfile, but the permission rules don't change on their own.
 
-### 任意の調整
+### Optional tuning
 
-- **`.claude/skills/code-review/checklist.md`** — §4と§5にチーム固有の規約を書き足す。レビューの質に最も効きます
-- **`.claude/skills/deploy-checklist/incidents.md`** — 過去の障害を書いておくと、デプロイ前の確認項目に入る（書式は同スキルの `SKILL.md`）
-- **各エージェントの `model:`** — コストを抑えたい場合は下げる（次項）
+- **`.claude/skills/code-review/checklist.md`**: add your own conventions to §4 and §5. This has the biggest effect on review quality.
+- **`.claude/skills/deploy-checklist/incidents.md`**: record past incidents, and they become pre-deploy checks (format described in that skill's `SKILL.md`).
+- **`model:` in each agent**: lower it to save cost (see [Models and cost](#models-and-cost)).
 
 ---
 
-## 同梱の権限設定
+## Bundled permission settings
 
-`.claude/settings.json` の内容です。
+`.claude/settings.json` contains the following.
 
-| 扱い | 対象 |
+| Handling | Applies to |
 | --- | --- |
-| 確認なしで実行 | テスト、Lint、整形、型チェックのnpmスクリプト、スキルの補助スクリプト |
-| 毎回確認 | パッケージの追加・削除・更新、`npx` |
-| 禁止 | `.env` などの実ファイルの読み取り、グローバルインストール、`npm publish` |
+| Run without asking | npm scripts for tests, lint, formatting and type checks; the skills' helper scripts |
+| Ask every time | Adding, removing or updating packages; `npx` |
+| Deny | Reading real `.env` files, global installs, `npm publish` |
 
-`"Bash(node:*)"` を `ask` に加えないでください。`ask` は `allow` より先に評価されるため、スキルの実行が毎回確認になります。
+Don't add `"Bash(node:*)"` to `ask`. `ask` is evaluated before `allow`, so every skill run would ask for confirmation.
 
-`env-check` スキルは `.env` を読みますが、スクリプトが出力するのはキー名だけで、値は出しません。
+The `env-check` skill does read `.env` files, but its script prints only key names, never values.
 
 ---
 
-## モデルとコストの設定
+## Models and cost
 
-| エージェント | モデル | effort | 理由 |
+| Agent | Model | Effort | Why |
 | --- | --- | --- | --- |
-| `debugger` / `reviewer` | sonnet | high | 判断の質が成果を左右する |
-| `implementer` / `test-author` / `librarian` | sonnet | medium | 手順が明確 |
-| `documenter` | sonnet | low | コードから事実を書き写す |
-| `test-runner` | haiku | 既定 | 出力を要約するだけ |
+| `debugger` / `reviewer` | sonnet | high | Judgment quality decides the outcome |
+| `implementer` / `test-author` / `librarian` | sonnet | medium | The steps are well defined |
+| `documenter` | sonnet | low | It transcribes facts from the code |
+| `test-runner` | haiku | default | It only summarizes output |
 
-`debugger` と `reviewer` の質を上げたい場合は、その2つの `model:` を `opus` に変えます。
+To get better results from `debugger` and `reviewer`, change `model:` to `opus` in those two.
 
-一括で変えたい場合は `~/.claude/settings.json` に置きます。
+To change the model for all subagents at once, use `~/.claude/settings.json`:
 
 ```json
 {
@@ -172,142 +172,142 @@ pnpm / yarn / bunを使う場合は、`CLAUDE.md` のコマンドと `.claude/se
 }
 ```
 
-`FORCE` を立てると各定義の `model:` 指定は無視され、すべて上書きされます。定義側の指定を活かしたい場合は `FORCE` を外してください。
+With `FORCE` set, the `model:` in each definition is ignored and overridden. Leave `FORCE` out to keep the settings in the definitions.
 
 ---
 
-## 基本の使い方
+## Usage
 
-### エージェント
+### Agents
 
-`@` で明示的に指名するのがOrchestratorの基本動作です。エージェント名を自然言語で言うだけだと、委譲するかどうかはClaudeの判断に委ねられ、指揮権が曖昧になります。
+As the orchestrator, name the agent you want with `@`. If you only mention an agent in plain language, Claude decides whether to delegate, and it's no longer clear who is in charge.
 
-```
-@agent-implementer 承認した方針で実装して
-@agent-reviewer 今回の変更をレビューして
-```
-
-独立した作業は並列化できます。
-
-```
-認証・DB・API の3モジュールを、それぞれ別のサブエージェントで並列に調査して
+```text
+@agent-implementer Implement the plan I approved.
+@agent-reviewer Review these changes.
 ```
 
-一連の流れは [SETUP.md](./SETUP.md) の「1サイクルの回し方」にまとめてあります。
+Independent work can run in parallel:
 
-### スキル
-
-`/スキル名` で直接呼べます。迷ったら `/dev-skills` に頼むと、合うスキルを選ぶか、複数を順に実行します。
-
+```text
+Investigate the auth, database and API modules in parallel, one subagent each.
 ```
+
+The full cycle is described under "One development cycle" in [SETUP.md](./SETUP.md).
+
+### Skills
+
+Call a skill directly with `/skill-name`. If you're not sure which to use, ask `/dev-skills`: it picks the right skill or runs several in sequence.
+
+```text
 /code-review src/cart.js
-/dev-skills PR 出す前に一通りチェックして
+/dev-skills run the full pre-PR check
 ```
 
-| 分類 | スキル |
+| Category | Skills |
 | --- | --- |
-| レビュー | `code-review` `security-check` `perf-review` `naming-review` |
-| テスト | `test-gen` `edge-case-finder` `e2e-scenario` |
-| ドキュメント | `doc-gen` `readme-update` `changelog-writer` `api-doc` |
-| リファクタリング | `refactor` `type-strengthen` `sql-optimize` |
-| デプロイ・運用 | `deploy-checklist` `rollback-guide` `env-check` |
-| 管理 | `commit-msg` `pr-description` `task-breakdown` |
-| 親（ハブ） | `dev-skills` |
+| Review | `code-review` `security-check` `perf-review` `naming-review` |
+| Testing | `test-gen` `edge-case-finder` `e2e-scenario` |
+| Documentation | `doc-gen` `readme-update` `changelog-writer` `api-doc` |
+| Refactoring | `refactor` `type-strengthen` `sql-optimize` |
+| Deployment and operations | `deploy-checklist` `rollback-guide` `env-check` |
+| Project management | `commit-msg` `pr-description` `task-breakdown` |
+| Hub | `dev-skills` |
 
-補助スクリプトは単体でも動きます。`--help` で使い方が出ます。
+The helper scripts also work on their own. Run any of them with `--help` for usage.
 
 ```bash
 node .claude/skills/code-review/scripts/review.mjs src
 ```
 
-コードの解析は依存なしの軽量スキャナで行っており、完全な構文解析ではありません。誤検知と見逃しがある前提で、最終判断はClaudeがコードを読んで行います。
+The scripts use a lightweight, dependency-free scanner, not a full parser. Expect false positives and misses; Claude makes the final call after reading the code.
 
 ---
 
-## トラブルシューティング
+## Troubleshooting
 
-**エージェントが `@` 補完に出てこない**
-`agents` ディレクトリを新規作成した直後です。Claude Code を再起動してください。ファイルの配置先と、フロントマターの `---` が正しく閉じているかも確認します。
+**Agents don't appear when typing `@`**
+This happens right after creating the `agents` directory. Restart Claude Code. Also check that the files are in the right place and that the front matter is closed with `---`.
 
-**スキルが `Cannot find module` で失敗する**
-`Cannot find module '.../_shared/cli.mjs'` なら、`skills/_shared/` がコピーされていません。スクリプト自体が見つからない場合は、プロジェクトルート以外で起動しているか、`~/.claude` に置いたのにパスを置き換えていません。
+**A skill fails with `Cannot find module`**
+If the message is `Cannot find module '.../_shared/cli.mjs'`, `skills/_shared/` wasn't copied. If the script itself is missing, Claude Code was started outside the project root, or you installed into `~/.claude` without rewriting the paths.
 
-**スキルの実行が毎回確認になる**
-`.claude/settings.json` の `allow` に `Bash(node .claude/skills/*)` があるか、`ask` に `node` 全体の規則がないかを確認してください。
+**Every skill run asks for confirmation**
+Check that `allow` in `.claude/settings.json` contains `Bash(node .claude/skills/*)`, and that `ask` has no rule covering all of `node`.
 
-**意図したエージェントに委譲されない**
-`description` が委譲判断の材料です。「いつ使うか」を具体的に書き、積極的に使ってほしいものには「〜のときに積極的に使う」といった表現を入れます。確実に指名したい場合は `@` を使ってください。
+**Work isn't delegated to the agent you expected**
+Claude decides from the `description`. State specifically when to use the agent, and add wording such as "Use proactively when ..." for agents you want used often. To be certain, name the agent with `@`.
 
-**テスト実行が終わらない**
-`scripts.test` が監視モードになっています。Vitestなら `vitest run`、Jestなら `--watch` なしにしてください。
+**The test run never finishes**
+`scripts.test` runs in watch mode. Use `vitest run` for Vitest, or drop `--watch` for Jest.
 
-**サブエージェントが禁止したはずのファイルを触った**
-「テストを触らない」といった指示はプロンプトによる約束であり、100%の保証ではありません。確実に止めたい場合は [SETUP.md](./SETUP.md) の「制約を機械的に強制したい場合」を参照してください。まずはフックなしで運用し、実際に越境が起きた役割にだけ足すのが現実的です。
+**A subagent edited files it was told not to touch**
+Instructions such as "don't touch the tests" are promises made in the prompt, not guarantees. To enforce them, see "Enforcing constraints mechanically" in [SETUP.md](./SETUP.md). Start without hooks, and add them only for roles that have actually overstepped.
 
-**トークン消費が想定より多い**
-サブエージェントの報告はメインの会話に返るため、詳細な報告を返すエージェントを大量に並列実行すると、節約したはずの文脈を結局消費します。並列は独立した調査に限り、同時実行は数体に抑えてください。
+**Token usage is higher than expected**
+Subagent reports are returned to the main conversation, so running many agents that return detailed reports uses up the context you meant to save. Limit parallel runs to independent research, and to a few agents at a time.
 
-**サブエージェントが前提を知らない**
-サブエージェントは会話履歴を引き継がず、まっさらな文脈から始まります。必要な前提は依頼文に明示するか、恒久的なものは `CLAUDE.md` に書いてください。
+**A subagent doesn't know the context**
+Subagents don't inherit the conversation; they start with a clean context. Spell out what they need in your request, or put lasting context in `CLAUDE.md`.
 
 ---
 
-## 知見を蓄積させる
+## Building up project knowledge
 
-`reviewer` と `librarian` には `memory: project` を設定してあります。`.claude/agent-memory/<エージェント名>/` に知見が溜まり、会話をまたいで参照されます。gitにコミットすれば、マシンを変えても引き継がれます。
+`reviewer` and `librarian` are set to `memory: project`. What they learn is kept in `.claude/agent-memory/<agent-name>/` and used across conversations. Commit the folder to carry it across machines.
 
 ```bash
 git add .claude/agent-memory
 ```
 
-作業の区切りで明示的に促すと定着が早くなります。
+Asking them explicitly at the end of a piece of work helps it build up faster:
 
-```
-@agent-reviewer 今回分かったプロジェクト固有のパターンをメモリに残して
+```text
+@agent-reviewer Record the project-specific patterns you found in your memory.
 ```
 
 ---
 
-## アンインストール
+## Uninstalling
 
-プロジェクトに置いた場合の例です。自分で追加したエージェントやスキルは残ります。
+For a project install. Agents and skills you added yourself are left in place.
 
 ```bash
 rm .claude/agents/{librarian,implementer,test-author,test-runner,debugger,reviewer,documenter}.md
 rm -r .claude/skills/{_shared,dev-skills,code-review,security-check,perf-review,naming-review,test-gen,edge-case-finder,e2e-scenario,doc-gen,readme-update,changelog-writer,api-doc,refactor,type-strengthen,sql-optimize,deploy-checklist,rollback-guide,env-check,commit-msg,pr-description,task-breakdown}
 ```
 
-`checklist.md` や `incidents.md` に書き足した内容も消えます。`.claude/settings.json`、`CLAUDE.md`、`.claude/agent-memory/` は必要に応じて別途削除してください。
+This also deletes anything you added to `checklist.md` or `incidents.md`. Remove `.claude/settings.json`, `CLAUDE.md` and `.claude/agent-memory/` separately if you no longer need them.
 
 ---
 
-## ファイル構成
+## Repository layout
 
-```
+```text
 claude-agents-javascript/
-├── README.md              このファイル（導入手順）
-├── SETUP.md               設計意図と運用サイクル
-├── CLAUDE.md.template     プロジェクト規約のひな形
-├── package.json           このリポジトリ自体のテスト用（コピー不要）
-├── test/                  補助スクリプトのテスト（コピー不要）
+├── README.md              This file (installation)
+├── SETUP.md               Design rationale and workflow
+├── CLAUDE.md.template     Template for project conventions
+├── package.json           Tests for this repository only (don't copy)
+├── test/                  Tests for the helper scripts (don't copy)
 └── .claude/
-    ├── settings.json      権限設定のひな形
+    ├── settings.json      Template for permission settings
     ├── agents/
-    │   ├── librarian.md       ライブラリ選定・API調査（コードは書かない）
-    │   ├── implementer.md     実装（テストは触らない）
-    │   ├── test-author.md     テスト作成（実装は触らない）
-    │   ├── test-runner.md     テスト実行と要約（読み取り専用）
-    │   ├── debugger.md        原因究明と最小修正
-    │   ├── reviewer.md        コードレビュー（読み取り専用）
+    │   ├── librarian.md       Library selection and API research (writes no code)
+    │   ├── implementer.md     Implementation (doesn't touch tests)
+    │   ├── test-author.md     Writes tests (doesn't touch implementation)
+    │   ├── test-runner.md     Runs tests and summarizes results (read-only)
+    │   ├── debugger.md        Root-cause analysis and minimal fixes
+    │   ├── reviewer.md        Code review (read-only)
     │   └── documenter.md      JSDoc / README / CHANGELOG
     └── skills/
-        ├── _shared/           補助スクリプトの共通処理
-        └── <スキル名>/        SKILL.md と scripts/（21個）
+        ├── _shared/           Shared code for the helper scripts
+        └── <skill-name>/      SKILL.md and scripts/ (21 skills)
 ```
 
-## この定義集を変更するとき
+## Changing these definitions
 
 ```bash
-npm test               # 補助スクリプトのテスト
-npm run audit:skills   # 版数・参照・説明文の整合性
+npm test               # tests for the helper scripts
+npm run audit:skills   # checks versions, references and descriptions
 ```

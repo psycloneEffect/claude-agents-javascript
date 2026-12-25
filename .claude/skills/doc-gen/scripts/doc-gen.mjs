@@ -1,4 +1,4 @@
-/** doc-gen 補助スクリプト: JSDoc のない公開関数・クラスを検出し、JSDoc / TSDoc の骨組みを生成する。 */
+/** doc-gen helper script: finds public functions and classes without JSDoc and generates JSDoc / TSDoc skeletons. */
 import { FENCE, collectFiles, displayPath, isTestFile, oneOf, runCli } from '../../_shared/cli.mjs';
 import { JsSource } from '../../_shared/js-source.mjs';
 
@@ -18,10 +18,10 @@ function undocumented(src, includeAll) {
   return [...functions, ...classes].sort((a, b) => a.start - b.start);
 }
 
-/** JSDoc は型を書く。TSDoc は型をシグネチャに任せ、説明だけを書く。 */
+/** JSDoc includes types. TSDoc leaves types to the signature and writes only descriptions. */
 function render(src, node, style) {
   const typed = style === 'jsdoc';
-  const lines = [`TODO: ${node.name} の目的を 1 行で。`];
+  const lines = [`TODO: the purpose of ${node.name} in one line.`];
   const tags = [];
   if (node.params) {
     node.params.forEach((param, i) => {
@@ -32,7 +32,7 @@ function render(src, node, style) {
     if (src.returnsValue(node) && node.returnType !== 'void') {
       tags.push(typed ? `@returns {${node.returnType ?? (node.async ? 'Promise<*>' : '*')}} TODO` : '@returns TODO');
     }
-    for (const error of src.thrownErrors(node)) tags.push(typed ? `@throws {${error}} TODO: 送出条件` : `@throws ${error} TODO: 送出条件`);
+    for (const error of src.thrownErrors(node)) tags.push(typed ? `@throws {${error}} TODO: when it is thrown` : `@throws ${error} TODO: when it is thrown`);
   }
   if (tags.length > 0) lines.push('', ...tags);
   const lineStart = src.text.lastIndexOf('\n', node.declStart - 1) + 1;
@@ -42,8 +42,8 @@ function render(src, node, style) {
 
 runCli(
   {
-    description: 'JSDoc のない公開 API を列挙し骨組みを出力する。--all で export されていないものも含める。',
-    usage: 'doc-gen.mjs [パス] [--style auto|jsdoc|tsdoc] [--all]',
+    description: 'Lists public APIs without JSDoc and prints skeletons. --all also includes items that are not exported.',
+    usage: 'doc-gen.mjs [path] [--style auto|jsdoc|tsdoc] [--all]',
     version: VERSION,
     options: { style: { type: 'string', default: 'auto' }, all: { type: 'boolean', default: false } },
     maxPositionals: 1,
@@ -60,6 +60,6 @@ runCli(
         console.log(`### ${displayPath(file)}:${src.lineAt(node.declStart)} \`${owner}${node.name}\`\n${FENCE}js\n${render(src, node, style)}\n${FENCE}`);
       }
     }
-    console.error(`未記載 ${count} 件`);
+    console.error(`${count} undocumented`);
   },
 );

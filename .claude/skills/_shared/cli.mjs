@@ -1,6 +1,6 @@
 /**
- * 全スキルの補助スクリプトが共有する CLI 基盤（引数解析・ファイル収集・git 実行・Markdown 表）。
- * Node.js 標準モジュールだけに依存する。
+ * CLI foundation shared by every skill's helper scripts (argument parsing, file collection, running git, Markdown tables).
+ * Depends only on Node.js built-in modules.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -15,11 +15,11 @@ const EXCLUDE_DIRS = new Set([
   '.next', '.nuxt', '.output', '.svelte-kit', '.turbo', '.cache', '.vercel', '.wrangler',
 ]);
 
-/** 利用者に見せるべき失敗。スタックトレースなしで終了コード 2 になる。 */
+/** A failure meant for the user. Exits with code 2 and no stack trace. */
 export class CliError extends Error {}
 
 /**
- * 引数を解析して run を実行し、戻り値を終了コードにする。--help / --version は共通で処理する。
+ * Parses the arguments, calls run and uses its return value as the exit code. Handles --help / --version for every script.
  *
  * @param {{ description: string, usage: string, version: string, options?: object,
  *   minPositionals?: number, maxPositionals?: number }} spec
@@ -33,7 +33,7 @@ export function runCli(spec, run) {
       allowPositionals: true,
     });
     if (values.help) {
-      console.log(`${description}\n\n使い方: node ${usage}`);
+      console.log(`${description}\n\nUsage: node ${usage}`);
       return;
     }
     if (values.version) {
@@ -41,9 +41,9 @@ export function runCli(spec, run) {
       return;
     }
     if (positionals.length < minPositionals || positionals.length > maxPositionals) {
-      throw new CliError(`位置引数の数が不正です。\n使い方: node ${usage}`);
+      throw new CliError(`Wrong number of positional arguments.\nUsage: node ${usage}`);
     }
-    // process.exit() はパイプ先への出力を途中で切ることがあるため exitCode を使う
+    // Use exitCode, because process.exit() can cut off output that is being piped
     process.exitCode = run({ values, positionals }) ?? 0;
   } catch (error) {
     if (!(error instanceof CliError) && !String(error.code).startsWith('ERR_PARSE_ARGS')) throw error;
@@ -52,19 +52,19 @@ export function runCli(spec, run) {
   }
 }
 
-/** 値が候補に含まれることを確認する。 */
+/** Checks that the value is one of the choices. */
 export function oneOf(name, value, choices) {
-  if (!choices.includes(value)) throw new CliError(`--${name} は ${choices.join(' | ')} のいずれか: ${value}`);
+  if (!choices.includes(value)) throw new CliError(`--${name} must be one of ${choices.join(' | ')}: ${value}`);
   return value;
 }
 
-/** UTF-8 テキストを読み、改行を LF にそろえる。存在しなければ CliError。 */
+/** Reads UTF-8 text and normalizes line endings to LF. Throws CliError if the file doesn't exist. */
 export function readText(file) {
-  if (!existsSync(file)) throw new CliError(`ファイルが見つかりません: ${file}`);
+  if (!existsSync(file)) throw new CliError(`File not found: ${file}`);
   return readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
 }
 
-/** JSON を読む。ファイルがない・壊れている場合は null。 */
+/** Reads JSON. Returns null if the file is missing or invalid. */
 export function readJsonIfExists(file) {
   try {
     return JSON.parse(readText(file));
@@ -73,9 +73,9 @@ export function readJsonIfExists(file) {
   }
 }
 
-/** 生成物・依存を除き、ディレクトリ以下の全ファイルを返す。 */
+/** Returns every file under the directory, excluding build output and dependencies. */
 export function listFiles(root) {
-  if (!existsSync(root)) throw new CliError(`パスが見つかりません: ${root}`);
+  if (!existsSync(root)) throw new CliError(`Path not found: ${root}`);
   const found = [];
   const visit = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -91,7 +91,7 @@ export function listFiles(root) {
   return found.sort();
 }
 
-/** target がファイルならそれだけ、ディレクトリなら対象の拡張子を再帰収集する（型定義と圧縮済みは除く）。 */
+/** Returns target itself if it's a file; if it's a directory, collects files with the given extensions recursively (excluding type declarations and minified files). */
 export function collectFiles(target, extensions = JS_EXTENSIONS) {
   if (existsSync(target) && statSync(target).isFile()) return [target];
   return listFiles(target).filter(
@@ -99,7 +99,7 @@ export function collectFiles(target, extensions = JS_EXTENSIONS) {
   );
 }
 
-/** レポート表示用のパス（カレントからの相対・区切りは / ）。 */
+/** A path for display in reports (relative to the current directory, separated by /). */
 export function displayPath(file) {
   return (path.relative(process.cwd(), file) || file).replaceAll('\\', '/');
 }
@@ -108,7 +108,7 @@ export function isTestFile(file) {
   return /(^|\/)(tests?|__tests__|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(displayPath(file));
 }
 
-/** Markdown の表を作る。セル内の | と改行はエスケープする。 */
+/** Builds a Markdown table. Escapes | and line breaks inside cells. */
 export function table(headers, rows) {
   const cell = (value) => String(value).replaceAll('|', '\\|').replace(/\s*\n\s*/g, ' ');
   return [headers, headers.map(() => '---'), ...rows.map((row) => row.map(cell))]
@@ -116,7 +116,7 @@ export function table(headers, rows) {
     .join('\n');
 }
 
-/** git を実行して標準出力を返す。失敗は CliError。 */
+/** Runs git and returns its standard output. Throws CliError on failure. */
 export function git(repo, ...args) {
   try {
     return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
@@ -126,17 +126,17 @@ export function git(repo, ...args) {
       maxBuffer: 64 * 1024 * 1024,
     });
   } catch (error) {
-    throw new CliError(`git の実行に失敗: ${(error.stderr || error.message).trim()}`);
+    throw new CliError(`git failed: ${(error.stderr || error.message).trim()}`);
   }
 }
 
-/** git に渡す ref。オプションとして解釈される値を拒否する。 */
+/** A ref to pass to git. Rejects values that git would read as an option. */
 export function gitRef(ref) {
-  if (!ref || ref.startsWith('-')) throw new CliError(`不正な git ref: ${ref}`);
+  if (!ref || ref.startsWith('-')) throw new CliError(`Invalid git ref: ${ref}`);
   return ref;
 }
 
-/** `git diff --name-status` の出力を { status, path } の配列にする（リネームは変更後のパス）。 */
+/** Turns `git diff --name-status` output into an array of { status, path } (renames use the new path). */
 export function parseNameStatus(output) {
   return output
     .split('\n')
@@ -145,7 +145,7 @@ export function parseNameStatus(output) {
     .map((parts) => ({ status: parts[0][0], path: parts.at(-1).trim() }));
 }
 
-/** glob のいずれかがパス全体かファイル名に一致するか。* は / も含む任意の文字列に一致する。 */
+/** Whether any of the globs matches the whole path or the file name. * matches any string, including /. */
 export function matchesGlob(file, globs) {
   const name = file.split('/').at(-1);
   return globs.some((glob) => {

@@ -1,60 +1,60 @@
 ---
 name: refactor
-description: JavaScript / TypeScript の重複排除・関数分割・責務整理などのリファクタリングを提案する。「リファクタして」「整理して」「/refactor」で使用。
+description: Proposes JavaScript / TypeScript refactorings such as removing duplication, splitting functions and reorganizing responsibilities. Use for "refactor this", "clean this up" or "/refactor".
 metadata:
   version: "1.0.0"
 ---
 
 # refactor
 
-## 概要
-コードの臭い（重複コード、長い関数、長い引数リスト、巨大クラス）を検出し、Martin Fowler のリファクタリングカタログに対応する手法で改善案を提示する。外部から見た振る舞いを変えないことを最優先とし、テストで担保できない変更は提案に留める。
+## Overview
+Detects code smells (duplicated code, long functions, long parameter lists, large classes) and proposes improvements using the matching techniques from Martin Fowler's refactoring catalog. Preserving outward behavior comes first; changes that tests can't protect stay as proposals.
 
-## 使うタイミング
-- 機能追加前の下準備、レビューで「読みにくい」と指摘されたとき
-- `/refactor <パス>`
+## When to use
+- Preparing code before adding a feature, or after a review called it "hard to read"
+- `/refactor <path>`
 
-## 手順
-1. 対象にテストがあるか確認する。ない場合は先に `test-gen` で特性テスト（現状の振る舞いを固定するテスト）を作るよう提案する。
-2. 補助スクリプトで臭いを検出する。
+## Steps
+1. Check whether the target has tests. If not, first propose characterization tests (tests that pin down current behavior) with `test-gen`.
+2. Detect smells with the helper script.
    ```bash
-   node .claude/skills/refactor/scripts/refactor-scan.mjs <パス ...>
+   node .claude/skills/refactor/scripts/refactor-scan.mjs <path ...>
    ```
-3. 優先度を付ける（変更頻度が高い・バグが多い箇所を優先）。
-4. 1 つの提案 = 1 つの手法 = 1 コミットの粒度で、Before/After のコードを示す。
-5. ユーザーの承認後に適用し、テストを実行する。複数の手法を一度に適用しない。
+3. Prioritize (code that changes often or has many bugs comes first).
+4. One proposal = one technique = one commit. Show Before / After code.
+5. Apply it after the user approves, and run the tests. Don't apply several techniques at once.
 
-## JavaScript で振る舞いが変わりやすい書き換え
-- `function` → アロー関数: `this` / `arguments` / 巻き上げ / `new` の可否が変わる
-- メソッドの切り出し: コールバックとして渡すと `this` を失う
-- 直列 `await` → `Promise.all`: 実行順と、失敗時に他の処理が走り続ける点が変わる
-- `||` → `??`: `0` / `''` / `false` の扱いが変わる
-- CommonJS → ESM: strict mode、`__dirname`、読み込み順、`require` する側への影響
-- `for` → `forEach`: `break` / `return` / `await` が効かなくなる
-- React のフックの抽出: 呼び出し順と依存配列を保つ
+## Rewrites that easily change behavior in JavaScript
+- `function` → arrow function: changes `this` / `arguments` / hoisting / whether `new` works
+- Extracting a method: it loses `this` when passed as a callback
+- Sequential `await` → `Promise.all`: changes execution order, and other work keeps running when one fails
+- `||` → `??`: changes how `0` / `''` / `false` are handled
+- CommonJS → ESM: strict mode, `__dirname`, load order, impact on code that `require`s it
+- `for` → `forEach`: `break` / `return` / `await` stop working
+- Extracting a React hook: keep the call order and the dependency arrays
 
-## 検出の閾値
-関数 40 行、引数 4 個（分割代入のオブジェクトは 1 個と数える）、メソッド 20 個、フィールド 15 個。`refactor-scan.mjs` の `LIMITS` で変更する。重複は変数名とリテラルの違いを無視して比べるため、名前だけ変えたコピペも検出する。
+## Detection thresholds
+Functions over 40 lines, 4 parameters (a destructured object counts as one), 20 methods, 15 fields. Change them in `LIMITS` in `refactor-scan.mjs`. Duplicates are compared ignoring differences in variable names and literals, so copy-paste with renamed variables is detected too.
 
-## 出力フォーマット
+## Output format
 ```markdown
-## リファクタリング提案
-### 1. <手法名>: <対象>
-- 臭い / 理由
-- Before / After（コード）
-- 振る舞いを担保するテスト
-- リスク
+## Refactoring proposals
+### 1. <technique>: <target>
+- Smell / reason
+- Before / After (code)
+- Tests that protect the behavior
+- Risks
 ```
 
-## 制約・注意
-- 閾値は目安。チーム規約や ESLint の `max-lines-per-function` / `max-params` があれば合わせる。
-- 公開 API のシグネチャ変更は破壊的変更。呼び出し側への影響を必ず併記する。
+## Constraints and notes
+- The thresholds are guidelines. Match your team conventions or ESLint's `max-lines-per-function` / `max-params` if you have them.
+- Changing the signature of a public API is a breaking change. Always state the impact on callers.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力形式・閾値デフォルトの非互換変更
-- MINOR: 検出・カタログ項目の追加
-- PATCH: 検出ロジックの修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the output format or default thresholds
+- MINOR: new detections or catalog entries
+- PATCH: fixes to detection logic
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の refactor 1.0.0 を移植。引数の上限を 5 から 4 に変更） |
+| 1.0.0 | 2026-12-18 | Initial release (port of refactor 1.0.0 from claude-agents-python, with the parameter limit lowered from 5 to 4) |

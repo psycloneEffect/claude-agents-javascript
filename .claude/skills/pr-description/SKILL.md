@@ -1,44 +1,44 @@
 ---
 name: pr-description
-description: リポジトリの PR テンプレートに沿って、コミット履歴と変更ファイルから PR の説明文を作成する。「PR の説明書いて」「/pr-description」で使用。
+description: Writes a PR description from the commit history and changed files, following the repository's PR template. Use for "write the PR description" or "/pr-description".
 metadata:
   version: "1.0.0"
 ---
 
 # pr-description
 
-## 概要
-`.github/pull_request_template.md` などの PR テンプレートを読み込み、見出しごとに「概要」「変更内容」「テスト」「関連 Issue」などを埋めた説明文を作る。機械的に集められる情報（コミット一覧、変更ファイル、Issue 番号）はスクリプトが埋め、変更の意図・レビュー観点・影響範囲は Claude が差分を読んで書く。
+## Overview
+Reads the PR template (`.github/pull_request_template.md`, etc.) and writes a description that fills in each heading, such as "Summary", "Changes", "Tests" and "Related issues". The script fills in what can be collected mechanically (commit list, changed files, issue numbers); Claude reads the diff and writes the intent, review focus and impact.
 
-## 使うタイミング
-- PR 作成前
+## When to use
+- Before creating a PR
 - `/pr-description [--base main]`
 
-## 手順
-1. 補助スクリプトでテンプレートに沿った下書きを得る（テンプレートがなければ既定の 5 見出し）。
+## Steps
+1. Get a draft that follows the template from the helper script (five default headings if there is no template).
    ```bash
    node .claude/skills/pr-description/scripts/pr-description.mjs --base main
    ```
-2. `git diff <base>...HEAD` を読み、`TODO` の箇所を書く。
-   - 概要: なぜこの変更が必要か（What より Why）
-   - レビュー観点: 特に見てほしい箇所、判断に迷った点
-   - 影響範囲・リスク: 追加した依存とその理由、バンドルサイズ、対応ブラウザ / Node.js の版、スクリーンショットが必要な UI 変更の有無
-3. テンプレートのチェックボックスは、確認できたものだけチェックする。未確認の項目を勝手にチェックしない。
-4. 完成した本文を提示する。`gh pr create` 等の実行はユーザーの確認後に行う。
+2. Read `git diff <base>...HEAD` and fill in the `TODO` parts.
+   - Summary: why this change is needed (why rather than what)
+   - Review focus: parts that need particular attention, decisions you were unsure about
+   - Impact and risks: added dependencies and why, bundle size, supported browsers / Node.js versions, whether there are UI changes that need screenshots
+3. Tick only the template checkboxes you have confirmed. Never tick unconfirmed items on your own.
+4. Show the finished text. Run `gh pr create` or similar only after the user confirms.
 
-## 出力フォーマット
-- PR テンプレートの見出し構成そのままの Markdown
-- PR タイトル案（Conventional Commits 形式、72 文字以内）を冒頭に添える
+## Output format
+- Markdown with exactly the heading structure of the PR template
+- A suggested PR title at the top (Conventional Commits format, 72 characters or fewer)
 
-## 制約・注意
-- 見出しの判定はキーワード一致（日本語・英語）。該当しない見出しはテンプレート本文を残し、本文がなければ `TODO` になる。
-- Issue 番号はブランチ名・コミット件名から抽出（`#123` / `PROJ-123`）。誤検出がありうるため確認する。
+## Constraints and notes
+- Headings are recognized by keyword (Japanese and English). For other headings the template text is kept, or `TODO` is written if there is none.
+- Issue numbers are extracted from the branch name and commit subjects (`#123` / `PROJ-123`). Check them, because false matches are possible.
 
-## バージョン管理（SemVer）
-- MAJOR: 既定テンプレート・出力構成の非互換変更
-- MINOR: 見出し対応の追加（`pr-description.mjs` の `FILLERS`）
-- PATCH: 抽出・判定ロジックの修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the default template or output structure
+- MINOR: support for more headings (`FILLERS` in `pr-description.mjs`)
+- PATCH: fixes to extraction or matching
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の pr-description 1.0.0 を移植） |
+| 1.0.0 | 2026-12-18 | Initial release (port of pr-description 1.0.0 from claude-agents-python) |

@@ -1,4 +1,4 @@
-/** code-review 補助スクリプト: JS/TS を静的に調べ、機械的に判定できる所見を Markdown で出力する。 */
+/** code-review helper script: statically scans JS/TS and prints the mechanically detectable findings as Markdown. */
 import { collectFiles, displayPath, isTestFile, runCli, table } from '../../_shared/cli.mjs';
 import { JsSource, SECRET_PATTERN } from '../../_shared/js-source.mjs';
 
@@ -7,17 +7,17 @@ const MAX_FUNCTION_LINES = 50;
 const MAX_NESTING = 4;
 const SEVERITIES = ['High', 'Medium', 'Low'];
 
-/** コード上の正規表現の一致位置を所見にするルール。 */
+/** A rule that reports each regex match in the code as a finding. */
 const onCode = (regex, message) => (src) => [...src.code.matchAll(regex)].map((m) => ({ at: m.index, message }));
 
 function longFunctions(src) {
-  if (isTestFile(src.path)) return []; // describe のコールバックは長くて当然
+  if (isTestFile(src.path)) return []; // describe callbacks are naturally long
   return src.functions
     .map((fn) => ({ fn, lines: fn.endLine - fn.line + 1 }))
     .filter(({ lines }) => lines > MAX_FUNCTION_LINES)
     .map(({ fn, lines }) => ({
       at: fn.start,
-      message: `関数 \`${fn.name ?? '(無名)'}\` が ${lines} 行（上限 ${MAX_FUNCTION_LINES}）。分割を検討`,
+      message: `Function \`${fn.name ?? '(anonymous)'}\` is ${lines} lines (limit ${MAX_FUNCTION_LINES}). Consider splitting it`,
     }));
 }
 
@@ -32,7 +32,7 @@ function deepNesting(src) {
     const isControl = /(?:\)|\b(?:else|try|finally|do|catch))\s*$/.test(head);
     const depth = scopes.has(index) ? 0 : outer + (isControl ? 1 : 0);
     if (isControl && depth === MAX_NESTING + 1) {
-      found.push({ at: index, message: `ネストが ${depth} 段（上限 ${MAX_NESTING}）。早期 return を検討` });
+      found.push({ at: index, message: `Nesting is ${depth} levels deep (limit ${MAX_NESTING}). Consider early returns` });
     }
     stack.push({ end: src.closeOf(index), depth });
   }
@@ -43,14 +43,14 @@ function emptyCatches(src) {
   const found = [];
   for (const m of src.code.matchAll(/\bcatch\s*(?:\([^()]*\)\s*)?\{/g)) {
     const open = m.index + m[0].length - 1;
-    // 理由をコメントで書いてある空 catch は意図的とみなす
+    // An empty catch with a comment giving the reason is treated as intentional
     if (src.text.slice(open + 1, src.closeOf(open)).trim() === '') {
-      found.push({ at: m.index, message: '空の catch で例外を握りつぶしている。処理するか、理由をコメントで残す' });
+      found.push({ at: m.index, message: 'Empty catch swallows the exception. Handle it, or leave a comment explaining why' });
     }
   }
   for (const m of src.code.matchAll(/\.catch\s*\(\s*\([^()]*\)\s*=>\s*\{\s*\}\s*\)/g)) {
     if (!src.text.slice(m.index, m.index + m[0].length).includes('/*')) {
-      found.push({ at: m.index + 1, message: 'Promise の失敗を空の .catch() で握りつぶしている' });
+      found.push({ at: m.index + 1, message: 'An empty .catch() swallows the Promise rejection' });
     }
   }
   return found;
@@ -61,48 +61,48 @@ function looseEquality(src) {
     .filter((m) => {
       const right = src.code.slice(m.index + 2, m.index + 14);
       const left = src.code.slice(Math.max(0, m.index - 12), m.index);
-      return !/^\s*null\b/.test(right) && !/\bnull\s*$/.test(left); // == null は慣用句
+      return !/^\s*null\b/.test(right) && !/\bnull\s*$/.test(left); // == null is an idiom
     })
-    .map((m) => ({ at: m.index, message: `\`${m[0]}\` は暗黙の型変換を伴う。\`${m[0]}=\` を使う` }));
+    .map((m) => ({ at: m.index, message: `\`${m[0]}\` involves implicit type coercion. Use \`${m[0]}=\`` }));
 }
 
 function nestedLoops(src) {
   return src.loops.flatMap((outer) => {
     const inner = src.loops.find((loop) => loop.start >= outer.bodyStart && loop.start < outer.bodyEnd);
-    return inner ? [{ at: inner.start, message: '多重ループ。Map / Set による O(n) 化を検討' }] : [];
+    return inner ? [{ at: inner.start, message: 'Nested loop. Consider making it O(n) with a Map / Set' }] : [];
   });
 }
 
 const RULES = [
-  { id: 'CR001', category: '可読性', severity: 'Medium', check: longFunctions },
-  { id: 'CR002', category: '可読性', severity: 'Low', check: deepNesting },
+  { id: 'CR001', category: 'Readability', severity: 'Medium', check: longFunctions },
+  { id: 'CR002', category: 'Readability', severity: 'Low', check: deepNesting },
   {
-    id: 'CR003', category: 'セキュリティ', severity: 'High',
+    id: 'CR003', category: 'Security', severity: 'High',
     check: (src) => [...src.matches(SECRET_PATTERN)].map((m) => ({
-      at: m.index, message: '秘密情報のハードコードの疑い。環境変数か Secret Manager へ',
+      at: m.index, message: 'Possible hard-coded secret. Move it to an environment variable or a secret manager',
     })),
   },
-  { id: 'CR004', category: 'パフォーマンス', severity: 'Low', check: nestedLoops },
-  { id: 'CR005', category: '正しさ', severity: 'Medium', check: emptyCatches },
-  { id: 'CR006', category: '正しさ', severity: 'Low', check: looseEquality },
+  { id: 'CR004', category: 'Performance', severity: 'Low', check: nestedLoops },
+  { id: 'CR005', category: 'Correctness', severity: 'Medium', check: emptyCatches },
+  { id: 'CR006', category: 'Correctness', severity: 'Low', check: looseEquality },
   {
-    id: 'CR007', category: '可読性', severity: 'Low',
-    check: onCode(/(?<![.\w$])var\s+[\w$[{]/g, '`var` は関数スコープで巻き上げられる。const / let を使う'),
+    id: 'CR007', category: 'Readability', severity: 'Low',
+    check: onCode(/(?<![.\w$])var\s+[\w$[{]/g, '`var` is function-scoped and hoisted. Use const / let'),
   },
   {
-    id: 'CR008', category: '正しさ', severity: 'Medium',
-    check: onCode(/(?<=\.)forEach\s*\(\s*async\b/g, 'forEach は async コールバックを待たない。for...of か Promise.all へ'),
+    id: 'CR008', category: 'Correctness', severity: 'Medium',
+    check: onCode(/(?<=\.)forEach\s*\(\s*async\b/g, "forEach doesn't wait for async callbacks. Use for...of or Promise.all"),
   },
   {
-    id: 'CR009', category: '可読性', severity: 'Medium',
-    check: onCode(/(?<![.\w$])debugger\b(?=\s*(?:;|\n|$))/g, 'debugger 文が残っている'),
+    id: 'CR009', category: 'Readability', severity: 'Medium',
+    check: onCode(/(?<![.\w$])debugger\b(?=\s*(?:;|\n|$))/g, 'A debugger statement was left in'),
   },
 ];
 
 runCli(
   {
-    description: 'JS/TS の可読性・正しさ・セキュリティ・パフォーマンスの所見を出力する。High があれば終了コード 1。',
-    usage: 'review.mjs [パス ...]',
+    description: 'Prints readability, correctness, security and performance findings for JS/TS. Exits with code 1 if any finding is High.',
+    usage: 'review.mjs [path ...]',
     version: VERSION,
     maxPositionals: Infinity,
   },
@@ -113,13 +113,13 @@ runCli(
       return RULES.flatMap((rule) => rule.check(src).map((f) => ({ ...rule, ...f, file, line: src.lineAt(f.at) })));
     });
     if (findings.length === 0) {
-      console.log('機械的に検出された所見はありません。');
+      console.log('No mechanically detectable findings.');
       return 0;
     }
     findings.sort((a, b) =>
       SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.file.localeCompare(b.file) || a.line - b.line);
     console.log(table(
-      ['重大度', '観点', '場所', 'ルール', '内容'],
+      ['Severity', 'Aspect', 'Location', 'Rule', 'Finding'],
       findings.map((f) => [f.severity, f.category, `${displayPath(f.file)}:${f.line}`, f.id, f.message]),
     ));
     return findings.some((f) => f.severity === 'High') ? 1 : 0;

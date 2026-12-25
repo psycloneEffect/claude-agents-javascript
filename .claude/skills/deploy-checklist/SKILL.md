@@ -1,54 +1,54 @@
 ---
 name: deploy-checklist
-description: 本番デプロイ前の確認項目をチェックリスト形式で提示する。チームの過去の障害事例を反映する。「デプロイ前チェック」「/deploy-checklist」で使用。
+description: Presents the checks to make before a production deployment as a checklist that reflects the team's past incidents. Use for "pre-deployment check" or "/deploy-checklist".
 metadata:
   version: "1.0.0"
 ---
 
 # deploy-checklist
 
-## 概要
-共通の確認項目に、リポジトリの構成（依存関係、フロントエンド、DB マイグレーション、コンテナ、環境変数、フィーチャーフラグ、npm パッケージ）から自動で項目を追加し、さらに **チームの過去の障害事例（`incidents.md`）** を反映したデプロイ前チェックリストを生成する。網羅的な汎用リストより、自チームの経験が詰まった項目を優先する。
+## Overview
+Generates a pre-deployment checklist. It starts from common checks, adds items automatically based on what the repository contains (dependencies, frontend, database migrations, containers, environment variables, feature flags, npm package), and then reflects **the team's past incidents (`incidents.md`)**. Items drawn from your own team's experience take priority over an exhaustive generic list.
 
-## 使うタイミング
-- 本番リリース前、npm への公開前、リリース判定会議の準備
+## When to use
+- Before a production release, before publishing to npm, preparing for a release decision meeting
 - `/deploy-checklist`
 
-## 手順
-1. スキルフォルダの `incidents.md` を読む（なければ作成を提案）。書式:
+## Steps
+1. Read `incidents.md` in the skill folder (suggest creating it if it doesn't exist). Format:
    ```markdown
-   - [migration] 大規模テーブルへの ALTER でロック待ちが発生 → 事前に行数とロック方式を確認する
-   - [env] 本番の環境変数追加漏れで起動失敗 → 新規キーが本番に登録済みか確認する
+   - [migration] ALTER on a large table caused lock waits → check the row count and lock mode beforehand
+   - [env] Startup failed because a production environment variable was missing → check that new keys are registered in production
    ```
-   タグは `general`（常に表示）か、構成の名前 `dependency` / `frontend` / `migration` / `container` / `env` / `flag` / `npm`。構成が検出されたものだけ表示される。
-2. 補助スクリプトでチェックリストを生成する。
+   The tag is `general` (always shown) or the name of a repository feature: `dependency` / `frontend` / `migration` / `container` / `env` / `flag` / `npm`. Items for a feature are shown only when that feature is detected.
+2. Generate the checklist with the helper script.
    ```bash
    node .claude/skills/deploy-checklist/scripts/deploy-checklist.mjs
    ```
-3. 今回の差分（`git diff <base>...HEAD`）を読み、変更内容固有のリスク項目を追加する。
-4. 各項目に担当者・確認結果を記入できる形で提示する。**Claude 自身はデプロイも npm publish も実行しない。**
-5. デプロイ後に新たな障害があれば `incidents.md` への追記を提案する（スキルを育てる）。
+3. Read the current diff (`git diff <base>...HEAD`) and add risks specific to these changes.
+4. Present the list so that an owner and a result can be filled in for each item. **Claude itself never deploys or runs npm publish.**
+5. If a new incident happens after the deployment, suggest adding it to `incidents.md` (this is how the skill improves).
 
-## 出力フォーマット
+## Output format
 ```markdown
-# デプロイ前チェックリスト（<リリース名>）
-## デプロイ前
-- [ ] 項目 _（出典）_
-## デプロイ中
-## デプロイ後
-## 今回の変更固有のリスク（Claude 追加分）
+# Pre-deployment checklist (<release name>)
+## Before deployment
+- [ ] Item _(source)_
+## During deployment
+## After deployment
+## Risks specific to this change (added by Claude)
 ```
 
-## 制約・注意
-- 汎用項目だけでは価値が低い。`incidents.md` の整備を強く推奨する。
-- モノレポでは対象パッケージのディレクトリを `--repo` に渡す。
-- チェックリストの完了判定は人が行う。
+## Constraints and notes
+- Generic items alone have little value. Maintaining `incidents.md` is strongly recommended.
+- In a monorepo, pass the target package's directory to `--repo`.
+- A person decides whether the checklist is complete.
 
-## バージョン管理（SemVer）
-- MAJOR: `incidents.md` 書式・出力形式の非互換変更
-- MINOR: 構成の検出・項目の追加（`deploy-checklist.mjs` の `FACTS` / `ITEMS`）
-- PATCH: 項目文言・検出パターンの修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the `incidents.md` format or the output format
+- MINOR: new detected features or items (`FACTS` / `ITEMS` in `deploy-checklist.mjs`)
+- PATCH: fixes to item wording or detection patterns
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の deploy-checklist 1.0.0 を移植。Node.js・フロントエンド・npm の項目を追加） |
+| 1.0.0 | 2026-12-18 | Initial release (port of deploy-checklist 1.0.0 from claude-agents-python, with Node.js, frontend and npm items added) |

@@ -1,4 +1,4 @@
-/** type-strengthen 補助スクリプト: TypeScript の弱い型、JavaScript の JSDoc 型不足、tsconfig の設定を監査する。 */
+/** type-strengthen helper script: audits weak TypeScript types, missing JSDoc types in JavaScript, and tsconfig settings. */
 import { existsSync } from 'node:fs';
 import { collectFiles, displayPath, isTestFile, readText, runCli, table } from '../../_shared/cli.mjs';
 import { JsSource } from '../../_shared/js-source.mjs';
@@ -12,28 +12,28 @@ const onComments = (regex) => (src) =>
   src.comments.flatMap((comment) => [...comment.text.matchAll(regex)].map((m) => comment.start + m.index));
 
 const TS_RULES = [
-  { id: 'TS001', advice: 'unknown + 型ガード、またはジェネリクスへ', find: onCode(/:\s*any\b|<any>|\bany\[\]|\b(?:Array|Promise|Set)<any>|\bRecord<[^,<>]+,\s*any>/g) },
-  { id: 'TS002', advice: '型アサーションで検査を回避している。型ガード関数（x is T）か satisfies を使う', find: onCode(/\bas\s+any\b|\bas\s+unknown\s+as\b/g) },
-  { id: 'TS003', advice: '@ts-expect-error + 理由コメントに変更し、根本の型を修正', find: onComments(/@ts-(?:ignore|nocheck)/g) },
-  { id: 'TS004', advice: '非 null アサーション。早期 return やオプショナルチェーンで絞り込み', find: onCode(/(?<=[\w$)\]])!(?=[.[(;,)\s])(?!\s*=)/g) },
+  { id: 'TS001', advice: 'Use unknown + a type guard, or generics', find: onCode(/:\s*any\b|<any>|\bany\[\]|\b(?:Array|Promise|Set)<any>|\bRecord<[^,<>]+,\s*any>/g) },
+  { id: 'TS002', advice: 'A type assertion bypasses checking. Use a type-guard function (x is T) or satisfies', find: onCode(/\bas\s+any\b|\bas\s+unknown\s+as\b/g) },
+  { id: 'TS003', advice: 'Change to @ts-expect-error with a comment giving the reason, and fix the underlying type', find: onComments(/@ts-(?:ignore|nocheck)/g) },
+  { id: 'TS004', advice: 'Non-null assertion. Narrow with an early return or optional chaining', find: onCode(/(?<=[\w$)\]])!(?=[.[(;,)\s])(?!\s*=)/g) },
   {
-    id: 'TS005', advice: 'export 関数に戻り値型を明示（公開 I/F の意図しない変化を防ぐ）',
+    id: 'TS005', advice: 'Declare the return type of exported functions (prevents unintended changes to the public interface)',
     find: (src) => src.functions.filter((fn) => fn.exported && !fn.returnType).map((fn) => fn.declStart),
   },
 ];
 
 const JS_RULES = [
-  { id: 'JS001', advice: '具体的な型か @template へ（{*} {any} {Function} {Object} は検査されない）', find: onComments(/\{\s*(?:\*|any|Function|Object)\s*\}/g) },
+  { id: 'JS001', advice: 'Use a concrete type or @template ({*} {any} {Function} {Object} are not checked)', find: onComments(/\{\s*(?:\*|any|Function|Object)\s*\}/g) },
   {
-    id: 'JS002', advice: 'export 関数に JSDoc の @param / @returns 型を付ける',
+    id: 'JS002', advice: 'Add JSDoc @param / @returns types to exported functions',
     find: (src) => src.functions
       .filter((fn) => fn.exported && (fn.params.some((p) => !p.type) || (src.returnsValue(fn) && !fn.returnType)))
       .map((fn) => fn.declStart),
   },
-  { id: 'JS003', advice: '@ts-expect-error + 理由コメントに変更', find: onComments(/@ts-(?:ignore|nocheck)/g) },
+  { id: 'JS003', advice: 'Change to @ts-expect-error with a comment giving the reason', find: onComments(/@ts-(?:ignore|nocheck)/g) },
 ];
 
-/** コメントと末尾カンマを除いて JSONC を解析する。文字列の中は変えない。 */
+/** Parses JSONC after removing comments and trailing commas. String contents are left alone. */
 function parseJsonc(file) {
   const text = readText(file);
   const src = new JsSource(file, text);
@@ -45,28 +45,28 @@ function parseJsonc(file) {
 
 function auditConfig(file, hasJavaScript) {
   if (!existsSync(file)) {
-    return [`${file} が見つかりません。JavaScript だけのプロジェクトでも、checkJs を有効にした jsconfig.json / tsconfig.json で型検査できます`];
+    return [`${file} not found. Even a JavaScript-only project can be type-checked with a jsconfig.json / tsconfig.json that enables checkJs`];
   }
   let config;
   try {
     config = parseJsonc(file);
   } catch (error) {
-    return [`${file} を解析できません: ${error.message}`];
+    return [`Could not parse ${file}: ${error.message}`];
   }
   const options = config.compilerOptions ?? {};
   const messages = RECOMMENDED.filter((key) => options[key] !== true).map((key) =>
     options[key] === false
-      ? `\`${key}\` が false（推奨: true）`
-      : `\`${key}\` が未指定（TypeScript の版で既定値が異なるため、true の明示を推奨）`);
-  if (hasJavaScript && options.checkJs !== true) messages.push('`checkJs` が有効でない（.js の JSDoc 型は検査されていない。ファイル単位なら `// @ts-check`）');
-  if (config.extends) messages.push(`\`extends\`（${[config.extends].flat().join(', ')}）の内容は未確認。継承元で設定済みなら無視してよい`);
+      ? `\`${key}\` is false (recommended: true)`
+      : `\`${key}\` is not set (the default differs between TypeScript versions, so setting true explicitly is recommended)`);
+  if (hasJavaScript && options.checkJs !== true) messages.push('`checkJs` is not enabled (JSDoc types in .js files are not checked; use `// @ts-check` per file)');
+  if (config.extends) messages.push(`The contents of \`extends\` (${[config.extends].flat().join(', ')}) were not checked. Ignore this if the base config already sets them`);
   return messages;
 }
 
 runCli(
   {
-    description: 'TypeScript の弱い型、JavaScript の JSDoc 型不足、tsconfig / jsconfig の設定を監査する。',
-    usage: 'type-strengthen.mjs [パス] [--tsconfig tsconfig.json]',
+    description: 'Audits weak TypeScript types, missing JSDoc types in JavaScript, and tsconfig / jsconfig settings.',
+    usage: 'type-strengthen.mjs [path] [--tsconfig tsconfig.json]',
     version: VERSION,
     options: { tsconfig: { type: 'string' } },
     maxPositionals: 1,
@@ -83,8 +83,8 @@ runCli(
         .sort((a, b) => a.line - b.line)
         .map(({ rule, line }) => [`${displayPath(file)}:${line}`, rule.id, `\`${lines[line - 1].trim().slice(0, 80)}\``, rule.advice]);
     });
-    console.log(`## ${config} 監査\n${audit.map((message) => `- ${message}`).join('\n') || '- 問題なし'}`);
-    console.log(`\n## 弱い型\n${rows.length > 0 ? table(['場所', 'ルール', 'コード', '方針'], rows) : 'なし'}`);
-    console.error(`合計 ${rows.length} 件`);
+    console.log(`## ${config} audit\n${audit.map((message) => `- ${message}`).join('\n') || '- No problems'}`);
+    console.log(`\n## Weak types\n${rows.length > 0 ? table(['Location', 'Rule', 'Code', 'Approach'], rows) : 'None'}`);
+    console.error(`${rows.length} in total`);
   },
 );

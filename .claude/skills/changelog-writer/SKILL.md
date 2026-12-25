@@ -1,50 +1,50 @@
 ---
 name: changelog-writer
-description: コミット履歴（Conventional Commits）から CHANGELOG を作成し、次のセマンティックバージョンを提案する。「CHANGELOG 作って」「リリースノート」「/changelog-writer」で使用。
+description: Writes a CHANGELOG from the commit history (Conventional Commits) and suggests the next semantic version. Use for "write the CHANGELOG", "release notes" or "/changelog-writer".
 metadata:
   version: "1.0.0"
 ---
 
 # changelog-writer
 
-## 概要
-前回タグから HEAD までのコミットを Conventional Commits として解析し、Keep a Changelog 形式のセクション（Added / Changed / Fixed / Removed / Security 等）に分類する。同時にコミット種別から次のバージョン（SemVer）を算出する。利用者向けの文章への言い換えは Claude が行う。
+## Overview
+Parses the commits from the previous tag to HEAD as Conventional Commits and groups them into Keep a Changelog sections (Added / Changed / Fixed / Removed / Security, etc.). It also works out the next version (SemVer) from the commit types. Claude rewrites the entries for users.
 
-## 使うタイミング
-- リリース作業、タグ付け前
+## When to use
+- Release work, before tagging
 - `/changelog-writer [--from v1.2.0] [--to HEAD]`
 
-## 手順
-1. Changesets / semantic-release / release-please を使っているか確認する（`.changeset/`、`.releaserc*`、`release-please-config.json`）。使っていればその流儀に従い、本スキルは文章の推敲だけに使う。
-2. 補助スクリプトを実行する。`--from` 省略時は最新タグ、タグがなければ `package.json` の `version` を基準にする。
+## Steps
+1. Check whether the project uses Changesets / semantic-release / release-please (`.changeset/`, `.releaserc*`, `release-please-config.json`). If it does, follow that tool's workflow and use this skill only to polish the wording.
+2. Run the helper script. Without `--from`, it starts from the latest tag, or from `version` in `package.json` if there are no tags.
    ```bash
    node .claude/skills/changelog-writer/scripts/changelog-writer.mjs
    ```
-3. 出力の「次バージョン案」を確認する。`BREAKING CHANGE` / `!` があれば MAJOR（0.x 系では MINOR）。
-4. 各項目を **利用者視点の文章** に書き換える（内部リファクタリングなど利用者に無関係な項目は除外を提案）。Node.js の対応版の引き上げ、`exports` の変更、型の変更は破壊的変更になりうる。
-5. 規約外のコミット（「Unclassified」）は内容を読んで適切なセクションに振り分ける。
-6. 既存 `CHANGELOG.md` の `## [Unreleased]` 直下に挿入し、差分を提示する。`npm version`・タグ作成・`npm publish` は行わない（ユーザーが実施）。
+3. Check the "suggested next version" in the output. `BREAKING CHANGE` / `!` means MAJOR (MINOR in 0.x).
+4. Rewrite each entry **from the user's point of view** (suggest dropping entries users don't care about, such as internal refactoring). Raising the supported Node.js version, changing `exports` or changing types can be breaking changes.
+5. Read commits that don't follow the convention ("Unclassified") and move them into the right sections.
+6. Insert the result right under `## [Unreleased]` in the existing `CHANGELOG.md` and show the diff. Don't run `npm version`, create tags or run `npm publish` (the user does that).
 
-## 出力フォーマット
-Keep a Changelog 準拠:
+## Output format
+Following Keep a Changelog:
 ```markdown
 ## [1.3.0] - 2026-12-18
 ### Added
-- **auth**: SSO ログインに対応 (a1b2c3d)
+- **auth**: Support SSO login (a1b2c3d)
 ### Fixed
 - ...
 ```
 
-## 制約・注意
-- Conventional Commits に従っていないリポジトリでは「Unclassified」が多くなる。
-- 次バージョンは**提案**。最終決定とタグ付けはユーザーが行う。
-- プレリリース（`-rc.1` 等）の採番には対応しない。モノレポの `pkg@1.2.3` 形式のタグは `--from` で明示する。
+## Constraints and notes
+- Repositories that don't follow Conventional Commits end up with many "Unclassified" entries.
+- The next version is a **suggestion**. The user makes the final decision and creates the tag.
+- Pre-release numbering (`-rc.1`, etc.) isn't supported. For monorepo tags such as `pkg@1.2.3`, pass `--from` explicitly.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力形式（Keep a Changelog 以外への変更）や CLI の非互換変更
-- MINOR: プレリリース対応などの機能追加
-- PATCH: パース不具合の修正
+## Versioning (SemVer)
+- MAJOR: changing the output format (away from Keep a Changelog) or incompatible CLI changes
+- MINOR: new features such as pre-release support
+- PATCH: parsing fixes
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の changelog-writer 1.0.0 を移植。package.json の版を基準にできるようにした） |
+| 1.0.0 | 2026-12-18 | Initial release (port of changelog-writer 1.0.0 from claude-agents-python, able to use the version in package.json as the baseline) |

@@ -1,4 +1,4 @@
-/** api-doc 補助スクリプト: ルーティング定義を抽出し OpenAPI 3.1 のドラフト（JSON）を生成する。 */
+/** api-doc helper script: extracts route definitions and generates a draft OpenAPI 3.1 spec (JSON). */
 import { collectFiles, displayPath, isTestFile, runCli } from '../../_shared/cli.mjs';
 import { JsSource } from '../../_shared/js-source.mjs';
 
@@ -8,7 +8,7 @@ const ROUTER_NAME = /^(?:app|fastify|server|\w*router|\w*routes?)$/i;
 const ROUTER_DECLARATION =
   /\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:express\s*\(|express\.Router\s*\(|Router\s*\(|[fF]astify\s*\(|new\s+(?:Hono|OpenAPIHono|Elysia|Router|KoaRouter)\b)/g;
 
-/** 各フレームワークのパス表記（:id / :id(\d+) / *splat）を OpenAPI の {id} にそろえる。 */
+/** Normalizes each framework's path syntax (:id / :id(\d+) / *splat) to OpenAPI's {id}. */
 function normalize(...segments) {
   const joined = `/${segments.join('/')}`
     .replace(/:(\w+)(?:\([^)]*\))?[?*+]?/g, '{$1}')
@@ -17,12 +17,12 @@ function normalize(...segments) {
   return joined.length > 1 ? joined.replace(/\/$/, '') : joined;
 }
 
-/** 呼び出しの最後の引数が識別子ならハンドラ名とみなす。 */
+/** If the last argument of the call is an identifier, treat it as the handler name. */
 function handlerOf(src, open) {
   return /(?:^|,)\s*([\w$.]+)\s*,?\s*$/.exec(src.code.slice(open + 1, src.closeOf(open)))?.[1].split('.').at(-1) ?? null;
 }
 
-/** Express / Koa / Fastify / Hono の `router.get('/path', handler)` 系。 */
+/** The `router.get('/path', handler)` style of Express / Koa / Fastify / Hono. */
 function callRoutes(src, mounts) {
   const declared = new Set([...src.matches(ROUTER_DECLARATION)].map((m) => m[1]));
   const isRouter = (name) => declared.has(name) || ROUTER_NAME.test(name);
@@ -66,7 +66,7 @@ function callRoutes(src, mounts) {
   return routes;
 }
 
-/** NestJS の @Controller + @Get など。 */
+/** NestJS @Controller + @Get and similar. */
 function nestRoutes(src) {
   const controllers = [...src.matches(/@Controller\s*\(\s*(?:["'`]([^"'`]*)["'`])?/g)];
   return controllers.flatMap((controller) => {
@@ -84,7 +84,7 @@ function nestRoutes(src) {
   });
 }
 
-/** Next.js App Router の app/**\/route.ts。パスはディレクトリ構成から決まる。 */
+/** app/**\/route.ts in the Next.js App Router. The path comes from the directory structure. */
 function nextRoutes(src) {
   const dir = /(?:^|\/)app\/(?:(.*)\/)?route\.[cm]?[jt]sx?$/.exec(displayPath(src.path));
   if (!dir) return [];
@@ -102,7 +102,7 @@ function buildOpenApi(title, version, routes) {
   const paths = {};
   for (const route of routes) {
     const params = [...route.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
-    // operationId は仕様全体で一意でなければならない
+    // operationId must be unique across the whole spec
     const base = route.handler ?? `${route.method}${route.path.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('') || 'Root'}`;
     let operationId = base;
     for (let n = 2; used.has(operationId); n++) operationId = `${base}${n}`;
@@ -124,8 +124,8 @@ function buildOpenApi(title, version, routes) {
 
 runCli(
   {
-    description: 'Express / Koa / Fastify / Hono / NestJS / Next.js のルートから OpenAPI 3.1 ドラフトを標準出力に書く。',
-    usage: 'api-doc.mjs [パス] [--title "Service API"] [--api-version 0.1.0]',
+    description: 'Writes a draft OpenAPI 3.1 spec to standard output from Express / Koa / Fastify / Hono / NestJS / Next.js routes.',
+    usage: 'api-doc.mjs [path] [--title "Service API"] [--api-version 0.1.0]',
     version: VERSION,
     options: { title: { type: 'string', default: 'API' }, 'api-version': { type: 'string', default: '0.1.0' } },
     maxPositionals: 1,
@@ -142,7 +142,7 @@ runCli(
       }
     }
     console.log(JSON.stringify(buildOpenApi(values.title, values['api-version'], [...routes.values()]), null, 2));
-    console.error(`抽出エンドポイント数: ${routes.size}`);
-    if (mounts.length > 0) console.error(`別ファイルのルーターに付く接頭辞（未反映。手動で付与する）:\n${mounts.map((m) => `- ${m}`).join('\n')}`);
+    console.error(`Endpoints found: ${routes.size}`);
+    if (mounts.length > 0) console.error(`Prefixes for routers in other files (not applied; add them by hand):\n${mounts.map((m) => `- ${m}`).join('\n')}`);
   },
 );

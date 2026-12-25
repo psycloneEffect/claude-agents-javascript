@@ -1,54 +1,54 @@
 ---
 name: api-doc
-description: Express / Fastify / Hono / NestJS / Next.js などのルーティング定義からエンドポイントを抽出し OpenAPI 仕様書のドラフトを生成する。「API 仕様書を作って」「OpenAPI 生成」「/api-doc」で使用。
+description: Extracts endpoints from route definitions in Express / Fastify / Hono / NestJS / Next.js and others, and generates a draft OpenAPI spec. Use for "write the API spec", "generate OpenAPI" or "/api-doc".
 metadata:
   version: "1.0.0"
 ---
 
 # api-doc
 
-## 概要
-ルーティング定義からメソッド・パス・パスパラメータを抽出し、OpenAPI 3.1 のドラフト（JSON）を生成する。リクエスト/レスポンススキーマ、説明文、エラーレスポンスは Claude がハンドラ実装を読んで補完する。
+## Overview
+Extracts methods, paths and path parameters from route definitions and generates a draft OpenAPI 3.1 spec (JSON). Claude reads the handlers and fills in request / response schemas, descriptions and error responses.
 
-## 使うタイミング
-- API 仕様書がない既存サービスの文書化、フロントエンドとの I/F 合意
-- `/api-doc [パス] [--title "Service API"]`
+## When to use
+- Documenting an existing service that has no API spec, agreeing on the interface with the frontend
+- `/api-doc [path] [--title "Service API"]`
 
-## 対応フレームワーク
-| フレームワーク | 読み取る書き方 |
+## Supported frameworks
+| Framework | What is read |
 |---|---|
-| Express / Koa Router | `router.get('/path', handler)`、`router.route('/path').get(...)`、同じファイル内の `app.use('/api', router)` |
-| Fastify | `fastify.get(...)`、`fastify.route({ method, url, handler })` |
-| Hono / Elysia | `app.get(...)`、`new Hono().get(...).post(...)` |
-| NestJS | `@Controller` + `@Get` など |
-| Next.js（App Router） | `app/**/route.ts` の `GET` / `POST` などの export |
+| Express / Koa Router | `router.get('/path', handler)`, `router.route('/path').get(...)`, `app.use('/api', router)` in the same file |
+| Fastify | `fastify.get(...)`, `fastify.route({ method, url, handler })` |
+| Hono / Elysia | `app.get(...)`, `new Hono().get(...).post(...)` |
+| NestJS | `@Controller` + `@Get` and similar |
+| Next.js (App Router) | `GET` / `POST` and other exports in `app/**/route.ts` |
 
-## 手順
-1. フレームワークが OpenAPI を自動生成できる場合（`@nestjs/swagger`、`@fastify/swagger`、`@hono/zod-openapi`、tsoa 等）はそれを優先し、本スキルは補完に使う。
-2. 補助スクリプトでドラフトを得る。抽出数と、未反映のルーター接頭辞は標準エラーに出る。
+## Steps
+1. If the framework can generate OpenAPI itself (`@nestjs/swagger`, `@fastify/swagger`, `@hono/zod-openapi`, tsoa, etc.), prefer that and use this skill to fill gaps.
+2. Get a draft from the helper script. The number of endpoints found, and router prefixes it couldn't apply, are printed on standard error.
    ```bash
    node .claude/skills/api-doc/scripts/api-doc.mjs src --title "Service API" > openapi.json
    ```
-3. 標準エラーに「別ファイルのルーターに付く接頭辞」が出たら、該当するパスに手動で付与する。
-4. 各オペレーションについてハンドラを読み、以下を補完する。
-   - `requestBody` / `responses` のスキーマ（Zod・TypeBox・class-validator・型定義から）
-   - 認証要否（`security`）、エラーレスポンス（400/401/403/404/422/500）
-5. 生成物を保存し、未確定項目を一覧で報告する。
+3. If standard error lists "prefixes for routers in other files", add them to the matching paths by hand.
+4. For each operation, read the handler and fill in:
+   - `requestBody` / `responses` schemas (from Zod, TypeBox, class-validator or type definitions)
+   - Whether authentication is required (`security`), and error responses (400/401/403/404/422/500)
+5. Save the result and report the open items as a list.
 
-## 出力フォーマット
-- `openapi.json`（OpenAPI 3.1.0）
-- Markdown で「エンドポイント一覧」「スキーマ未確定の項目」「認証要否が不明な項目」
+## Output format
+- `openapi.json` (OpenAPI 3.1.0)
+- In Markdown: "Endpoints", "Items with unsettled schemas" and "Items where authentication requirements are unclear"
 
-## 制約・注意
-- ルーターの変数は、宣言（`express()` など）か名前（`app` / `fastify` / `server` / `〜router` / `〜routes`）で判定する。独自の名前はファイル内に宣言がないと拾えない。
-- 動的に登録されるルート、tRPC、GraphQL、Next.js の Pages Router（`pages/api`）は対象外。
-- パスパラメータの型は一律 `string`。実装に合わせて修正する。
+## Constraints and notes
+- Router variables are recognized by their declaration (`express()` and the like) or by name (`app` / `fastify` / `server` / `...router` / `...routes`). Custom names are missed unless they're declared in the same file.
+- Dynamically registered routes, tRPC, GraphQL and the Next.js Pages Router (`pages/api`) aren't covered.
+- Path parameters are always typed `string`. Correct them to match the implementation.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力する OpenAPI バージョンの変更、CLI の非互換変更
-- MINOR: フレームワーク対応の追加、別ファイルの接頭辞解決などの機能追加
-- PATCH: 抽出の不具合修正
+## Versioning (SemVer)
+- MAJOR: changing the OpenAPI version produced; incompatible CLI changes
+- MINOR: support for more frameworks, new features such as resolving prefixes across files
+- PATCH: extraction fixes
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の api-doc 1.0.0 を JS/TS のフレームワーク用に移植） |
+| 1.0.0 | 2026-12-18 | Initial release (port of api-doc 1.0.0 from claude-agents-python to JS/TS frameworks) |

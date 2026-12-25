@@ -1,4 +1,4 @@
-/** sql-optimize 補助スクリプト: SQL ファイルや JS/TS 内の SQL からアンチパターンとインデックス候補を出す。 */
+/** sql-optimize helper script: reports anti-patterns and candidate indexes from SQL files and SQL inside JS/TS. */
 import path from 'node:path';
 import { JS_EXTENSIONS, collectFiles, displayPath, oneOf, readText, runCli, table } from '../../_shared/cli.mjs';
 import { JsSource } from '../../_shared/js-source.mjs';
@@ -12,7 +12,7 @@ const unique = (names) => [...new Set(names)].filter((name) => !KEYWORDS.has(nam
 const columnsBefore = (operators, where) =>
   unique([...where.matchAll(new RegExp(`${COLUMN}\\s*(?:${operators})`, 'gi'))].map((m) => m[1]));
 
-/** 1 つの SQL 文から、検査に必要な句を取り出す。 */
+/** Extracts the clauses needed for the checks from one SQL statement. */
 function parseStatement(text, where) {
   const sql = text.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim();
   const whereClause = new RegExp(`\\bWHERE\\b(.*?)${CLAUSE_END}`, 'i').exec(sql)?.[1] ?? '';
@@ -30,12 +30,12 @@ function parseStatement(text, where) {
   };
 }
 
-/** 引用符とコメントの中の ; を無視して文に分ける。 */
+/** Splits into statements, ignoring ; inside quotes and comments. */
 function splitSql(text, file) {
   const statements = [];
   let buffer = '';
   let quote = null;
-  let start = 0; // 文の最初の文字（先行するコメントと空白は含めない）
+  let start = 0; // The statement's first character (not counting leading comments and whitespace)
   const flush = () => {
     if (/\b(?:SELECT|UPDATE|DELETE)\b/i.test(buffer.replace(/--[^\n]*/g, ''))) {
       statements.push(parseStatement(buffer, `${file}:${text.slice(0, start).split('\n').length}`));
@@ -63,7 +63,7 @@ function splitSql(text, file) {
   return statements;
 }
 
-/** 文字列・テンプレートリテラルのうち SQL 文とみなせるもの。${...} はプレースホルダに置き換える。 */
+/** String and template literals that look like SQL statements. ${...} is replaced with a placeholder. */
 function sqlInSource(file) {
   const src = JsSource.load(file);
   return src.literals.flatMap(({ start, end }) => {
@@ -88,22 +88,22 @@ const offsetOf = (stmt) => {
 };
 
 const RULES = [
-  { id: 'SQ001', test: pattern(/\bSELECT\s+(?:DISTINCT\s+)?\*/i), problem: 'SELECT * で不要列を取得', fix: '必要な列を列挙（カバリングインデックスの余地も生まれる）' },
-  { id: 'SQ002', test: pattern(/\bLIKE\s+'%/i), problem: '前方ワイルドカード LIKE は B-tree インデックスが使えない', fix: '全文検索 / pg_trgm（GIN）/ 検索エンジンを検討' },
+  { id: 'SQ001', test: pattern(/\bSELECT\s+(?:DISTINCT\s+)?\*/i), problem: 'SELECT * fetches unneeded columns', fix: 'List the columns you need (this also opens the door to covering indexes)' },
+  { id: 'SQ002', test: pattern(/\bLIKE\s+'%/i), problem: 'A leading-wildcard LIKE cannot use a B-tree index', fix: 'Consider full-text search / pg_trgm (GIN) / a search engine' },
   {
     id: 'SQ003', test: pattern(/\b(?:LOWER|UPPER|DATE|YEAR|MONTH|SUBSTR(?:ING)?|CAST|COALESCE|TRIM)\s*\(\s*\w+/i, 'whereClause'),
-    problem: 'WHERE 句で列に関数を適用（インデックスが効かない）', fix: '条件を列側を裸にした範囲条件へ書き換えるか、式インデックスを作成',
+    problem: 'A function is applied to a column in WHERE (the index is not used)', fix: 'Rewrite it as a range condition on the bare column, or create an expression index',
   },
-  { id: 'SQ004', test: pattern(/\bNOT\s+IN\s*\(\s*SELECT\b/i), problem: 'NOT IN (サブクエリ) は NULL で結果が空になる危険と性能問題', fix: 'NOT EXISTS か LEFT JOIN ... IS NULL へ' },
-  { id: 'SQ005', test: (stmt) => offsetOf(stmt) >= 1000, problem: '大きな OFFSET は読み飛ばし行も走査される', fix: 'キーセットページネーション（WHERE id > :last_id ORDER BY id LIMIT n）へ' },
+  { id: 'SQ004', test: pattern(/\bNOT\s+IN\s*\(\s*SELECT\b/i), problem: 'NOT IN (subquery) returns nothing if a NULL appears, and performs poorly', fix: 'Use NOT EXISTS or LEFT JOIN ... IS NULL' },
+  { id: 'SQ005', test: (stmt) => offsetOf(stmt) >= 1000, problem: 'A large OFFSET still scans the skipped rows', fix: 'Use keyset pagination (WHERE id > :last_id ORDER BY id LIMIT n)' },
   {
     id: 'SQ006',
     test: (stmt) => /\bOR\b/i.test(stmt.whereClause) && new Set([...stmt.equality, ...stmt.range, ...columnsBefore(String.raw`\bLIKE\b`, stmt.whereClause)]).size > 1,
-    problem: '複数列にまたがる条件に OR があり、インデックスが効きにくい', fix: 'UNION ALL への分割、または各列のインデックス + 実行計画で Bitmap/Index Merge を確認',
+    problem: 'OR across conditions on several columns makes indexes hard to use', fix: 'Split into UNION ALL, or index each column and check for Bitmap / Index Merge in the plan',
   },
 ];
 
-/** 等価条件 → 範囲条件（有効なのは 1 列まで）→ ORDER BY の順に複合インデックスを組む。 */
+/** Builds a composite index as equality columns → range column (only one is useful) → ORDER BY columns. */
 function suggestIndex(stmt, dialect) {
   const columns = [...new Set([...stmt.equality, ...stmt.range.slice(0, 1), ...stmt.order])].slice(0, 4);
   if (!stmt.table || columns.length === 0) return null;
@@ -113,8 +113,8 @@ function suggestIndex(stmt, dialect) {
 
 runCli(
   {
-    description: 'SQL アンチパターンとインデックス候補を出力する。JS/TS を渡すと文字列内の SQL を対象にする。',
-    usage: 'sql-optimize.mjs <.sql / .log / .js / .ts / ディレクトリ> [--dialect postgres|mysql]',
+    description: 'Prints SQL anti-patterns and candidate indexes. For JS/TS files, checks the SQL inside strings.',
+    usage: 'sql-optimize.mjs <.sql / .log / .js / .ts / directory> [--dialect postgres|mysql]',
     version: VERSION,
     options: { dialect: { type: 'string', default: 'postgres' } },
     minPositionals: 1,
@@ -130,8 +130,8 @@ runCli(
       const ddl = suggestIndex(stmt, dialect);
       return ddl ? [`- ${stmt.location}: \`${ddl}\``] : [];
     });
-    console.log(`対象ステートメント: ${statements.length} 件\n\n## アンチパターン\n`);
-    console.log(advices.length > 0 ? table(['場所', 'ルール', '問題', '改善'], advices) : 'なし');
-    console.log(`\n## インデックス候補（既存インデックスと実行計画で要検証）\n\n${indexes.join('\n') || 'なし'}`);
+    console.log(`Statements checked: ${statements.length}\n\n## Anti-patterns\n`);
+    console.log(advices.length > 0 ? table(['Location', 'Rule', 'Problem', 'Fix'], advices) : 'None');
+    console.log(`\n## Candidate indexes (verify against existing indexes and the execution plan)\n\n${indexes.join('\n') || 'None'}`);
   },
 );

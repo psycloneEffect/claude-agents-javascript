@@ -1,4 +1,4 @@
-/** dev-skills 補助スクリプト: スキル群の一覧表示と整合性チェック。 */
+/** dev-skills helper script: lists the skills and checks their consistency. */
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,34 +21,34 @@ function loadSkill(dir) {
     description: field('description'),
     version: field('version'),
     scripts: scripts.map((name) => ({
-      name, version: /^const VERSION = '([^']+)'/m.exec(readText(path.join(scriptsDir, name)))?.[1] ?? '(なし)',
+      name, version: /^const VERSION = '([^']+)'/m.exec(readText(path.join(scriptsDir, name)))?.[1] ?? '(none)',
     })),
   };
 }
 
-/** スキルを受け取り、問題の説明を返す。検査を増やすときはここに足す。 */
+/** Each rule takes a skill and returns descriptions of its problems. Add new checks here. */
 const RULES = [
-  (skill) => (skill.name === skill.directory ? [] : [`name \`${skill.name}\` がディレクトリ名 \`${skill.directory}\` と不一致`]),
-  (skill) => (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skill.name) && skill.name.length <= 64 ? [] : ['name は小文字英数字とハイフン、64 文字以内にする']),
-  (skill) => (skill.description ? [] : ['description がない（自動選択されなくなる）']),
-  (skill) => (skill.description.length <= MAX_DESCRIPTION ? [] : [`description が ${skill.description.length} 文字（上限 ${MAX_DESCRIPTION}）`]),
-  (skill) => (/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(skill.version) ? [] : [`metadata.version が SemVer ではない: ${skill.version || '(なし)'}`]),
-  (skill) => skill.scripts.filter((s) => s.version !== skill.version).map((s) => `scripts/${s.name} の VERSION ${s.version} が SKILL.md の ${skill.version} と不一致`),
-  (skill) => (skill.text.includes(`| ${skill.version} |`) ? [] : [`バージョン履歴に ${skill.version} の行がない`]),
+  (skill) => (skill.name === skill.directory ? [] : [`name \`${skill.name}\` does not match the directory name \`${skill.directory}\``]),
+  (skill) => (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skill.name) && skill.name.length <= 64 ? [] : ['name must use lowercase letters, digits and hyphens, and be 64 characters or fewer']),
+  (skill) => (skill.description ? [] : ['description is missing (the skill will not be selected automatically)']),
+  (skill) => (skill.description.length <= MAX_DESCRIPTION ? [] : [`description is ${skill.description.length} characters long (limit ${MAX_DESCRIPTION})`]),
+  (skill) => (/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(skill.version) ? [] : [`metadata.version is not SemVer: ${skill.version || '(none)'}`]),
+  (skill) => skill.scripts.filter((s) => s.version !== skill.version).map((s) => `VERSION ${s.version} in scripts/${s.name} does not match ${skill.version} in SKILL.md`),
+  (skill) => (skill.text.includes(`| ${skill.version} |`) ? [] : [`The version history has no row for ${skill.version}`]),
   (skill) => {
     const mentioned = new Set([...skill.text.matchAll(new RegExp(`skills/${skill.directory}/scripts/([\\w-]+\\.mjs)`, 'g'))].map((m) => m[1]));
     const actual = new Set(skill.scripts.map((s) => s.name));
     return [
-      ...[...mentioned].filter((name) => !actual.has(name)).map((name) => `SKILL.md が参照する scripts/${name} が存在しない`),
-      ...[...actual].filter((name) => !mentioned.has(name)).map((name) => `scripts/${name} の実行方法が SKILL.md に書かれていない`),
+      ...[...mentioned].filter((name) => !actual.has(name)).map((name) => `scripts/${name}, referenced in SKILL.md, does not exist`),
+      ...[...actual].filter((name) => !mentioned.has(name)).map((name) => `SKILL.md does not say how to run scripts/${name}`),
     ];
   },
 ];
 
 runCli(
   {
-    description: 'スキルの一覧（list）または整合性チェック（audit）を行う。audit で問題があれば終了コード 1。',
-    usage: 'skill-registry.mjs [list|audit] [--root <skills ディレクトリ>]',
+    description: 'Lists the skills (list) or checks their consistency (audit). audit exits with code 1 if there are problems.',
+    usage: 'skill-registry.mjs [list|audit] [--root <skills directory>]',
     version: VERSION,
     options: { root: { type: 'string', default: fileURLToPath(new URL('../../', import.meta.url)) } },
     maxPositionals: 1,
@@ -57,13 +57,13 @@ runCli(
     oneOf('command', command, ['list', 'audit']);
     const skills = readdirSync(root).sort().map((name) => path.join(root, name)).filter((dir) => existsSync(path.join(dir, 'SKILL.md'))).map(loadSkill);
     if (command === 'list') {
-      console.log(table(['スキル', 'バージョン', 'スクリプト'], skills.map((s) => [`\`${s.name}\``, s.version, s.scripts.map((x) => x.name).join(', ') || '-'])));
-      console.error(`\n合計 ${skills.length} スキル（子 ${skills.filter((s) => s.name !== HUB).length}）`);
+      console.log(table(['Skill', 'Version', 'Scripts'], skills.map((s) => [`\`${s.name}\``, s.version, s.scripts.map((x) => x.name).join(', ') || '-'])));
+      console.error(`\nTotal: ${skills.length} skills (${skills.filter((s) => s.name !== HUB).length} child skills)`);
       return 0;
     }
     const problems = skills.map((skill) => [skill.directory, RULES.flatMap((rule) => rule(skill))]).filter(([, errors]) => errors.length > 0);
     if (problems.length === 0) {
-      console.log(`OK: ${skills.length} スキルすべて整合しています。`);
+      console.log(`OK: all ${skills.length} skills are consistent.`);
       return 0;
     }
     console.log(problems.map(([name, errors]) => `## ${name}\n${errors.map((error) => `- ${error}`).join('\n')}`).join('\n\n'));

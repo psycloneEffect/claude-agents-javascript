@@ -6,14 +6,14 @@ import { fileURLToPath } from 'node:url';
 
 const skillsRoot = fileURLToPath(new URL('../.claude/skills/', import.meta.url));
 
-/** 補助スクリプトを実行する。script は 'code-review/review' の形。 */
+/** Runs a helper script. script looks like 'code-review/review'. */
 export function runSkill(script, args = [], cwd = undefined) {
   const [skill, name] = script.split('/');
   const file = join(skillsRoot, skill, 'scripts', `${name}.mjs`);
   return spawnSync(process.execPath, [file, ...args], { cwd, encoding: 'utf8' });
 }
 
-/** files（パス → 内容）を持つ一時ディレクトリを作り、テスト終了時に消す。 */
+/** Creates a temporary directory containing files (path → content) and removes it when the test ends. */
 export function project(t, files) {
   const root = mkdtempSync(join(tmpdir(), 'claude-agents-javascript-'));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
@@ -34,5 +34,5 @@ export function git(root, ...args) {
   return execFileSync('git', [...identity, ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
 }
 
-/** 標準出力に現れたルール ID（CR001 など）を、重複なしで昇順に返す。 */
+/** Returns the rule IDs (CR001, etc.) found in stdout, without duplicates and in ascending order. */
 export const ruleIds = (stdout) => [...new Set(stdout.match(/\b(?:CR|SC|PR|TS|JS|SQ)\d{3}\b/g) ?? [])].sort();

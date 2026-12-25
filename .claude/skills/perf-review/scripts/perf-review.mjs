@@ -1,12 +1,12 @@
-/** perf-review 補助スクリプト: N+1・直列 await・線形探索の繰り返しなどを検出する。 */
+/** perf-review helper script: detects N+1 queries, sequential awaits, repeated linear searches and similar patterns. */
 import { collectFiles, displayPath, runCli, table } from '../../_shared/cli.mjs';
 import { JsSource } from '../../_shared/js-source.mjs';
 
 const VERSION = '1.0.0';
-/** ORM 固有で、レシーバを見なくても DB アクセスと判断できるメソッド */
+/** ORM-specific methods that are database access whatever the receiver */
 const ORM_CALL =
   /\.(findUnique|findUniqueOrThrow|findFirst|findFirstOrThrow|findMany|findOne|findOneBy|findAll|findById|findByPk|findAndCountAll|countDocuments|\$queryRaw|\$executeRaw)\b/g;
-/** 一般的な名前なので、レシーバが DB らしいときだけ数えるメソッド */
+/** Common method names, counted only when the receiver looks like a database */
 const GENERIC_CALL =
   /([\w$]+)(?:\([^()]*\))?\.(get|query|execute|create|update|delete|insert|upsert|save|all|run|select|first|count|find)\s*(?:<[^<>()]*>)?\(/g;
 const DB_RECEIVER = /^(prisma|db|database|knex|pool|client|conn|connection|sequelize|em|entityManager|\w*(?:repo|repository|model|dao|collection))$/i;
@@ -16,7 +16,7 @@ const SYNC_IO =
 
 const within = (outer, at) => at >= outer.bodyStart && at < outer.bodyEnd;
 
-/** ループ本体の中での一致。位置はファイル先頭からのオフセット。 */
+/** Matches inside a loop body. Positions are offsets from the start of the file. */
 function matchesInLoops(src, regex) {
   return src.loops.flatMap((loop) =>
     [...src.code.slice(loop.bodyStart, loop.bodyEnd).matchAll(regex)]
@@ -33,15 +33,15 @@ function queryInLoop(src) {
   ];
   return calls.map(({ at, name }) => ({
     at,
-    message: `ループ内で \`${name}\` を呼び出し（N+1 の疑い）`,
-    hint: 'O(n) 回の往復 → 一括取得（IN 句 / include / DataLoader）で O(1) 回',
+    message: `\`${name}\` called inside a loop (possible N+1)`,
+    hint: 'O(n) round trips → O(1) with batch fetching (IN clause / include / DataLoader)',
   }));
 }
 
 function linearSearchInLoop(src) {
   return matchesInLoops(src, /(?<![.\w$])([\w$]+)\.(find|findIndex|includes|indexOf)\s*\(/g)
     .filter(({ m, loop }) => {
-      // ループ内で作られた値（要素そのもの・その場の文字列）への検索は対象外
+      // Searches in values created inside the loop (the element itself, inline strings) are exempt
       const callback = src.functions.find((fn) => fn.bodyStart === loop.bodyStart);
       const header = `${src.code.slice(loop.start, loop.bodyEnd)}\n${callback?.params.map((p) => `const ${p.name}`).join('\n') ?? ''}`;
       const name = m[1].replaceAll('$', '\\$');
@@ -49,8 +49,8 @@ function linearSearchInLoop(src) {
     })
     .map(({ m, at }) => ({
       at,
-      message: `ループ内で \`${m[1]}.${m[2]}()\` の線形探索を繰り返している（配列の場合）`,
-      hint: 'O(n*m) → Map / Set で索引化して O(n+m)',
+      message: `Repeated linear search with \`${m[1]}.${m[2]}()\` inside a loop (if it's an array)`,
+      hint: 'O(n*m) → O(n+m) by indexing with a Map / Set',
     }));
 }
 
@@ -58,7 +58,7 @@ function nestedLoops(src) {
   return src.loops.flatMap((outer) => {
     const inner = src.loops.find((loop) => within(outer, loop.start));
     return inner
-      ? [{ at: inner.start, message: '多重ループ。内側が検索目的なら Map / Set で索引化', hint: 'O(n*m) → O(n+m)' }]
+      ? [{ at: inner.start, message: 'Nested loop. If the inner loop is a search, index with a Map / Set', hint: 'O(n*m) → O(n+m)' }]
       : [];
   });
 }
@@ -71,8 +71,8 @@ function sequentialAwait(src) {
       .find((at) => src.enclosingFunction(at) === owner);
     return hit === undefined ? [] : [{
       at: hit,
-      message: 'for ループ内の await は 1 件ずつ直列に待つ。前の結果に依存しないなら並列化できる',
-      hint: '待ち時間の合計 → Promise.all（件数が多いなら同時実行数を制限）で最大値',
+      message: 'await inside a for loop waits for each item in turn. If items do not depend on earlier results, they can run in parallel',
+      hint: 'Sum of the waits → the longest single wait with Promise.all (limit concurrency for many items)',
     }];
   });
 }
@@ -85,7 +85,7 @@ function spreadInReduce(src) {
     const m = new RegExp(`\\.\\.\\.${accumulator}\\b|\\b${accumulator}\\.concat\\s*\\(`).exec(src.code.slice(loop.bodyStart, loop.bodyEnd));
     return m ? [{
       at: loop.bodyStart + m.index,
-      message: 'reduce の中で累積値を毎回コピーしている。push / 代入か for...of に変える',
+      message: 'The accumulator is copied on every step of reduce. Use push / assignment, or for...of',
       hint: 'O(n^2) → O(n)',
     }] : [];
   });
@@ -97,8 +97,8 @@ function blockingIo(src) {
     const handlesRequest = fn?.async || fn?.params.some((p) => /^(req|res|request|reply|ctx|c)$/.test(p.name));
     return handlesRequest ? [{
       at: m.index,
-      message: `非同期処理・リクエスト処理の中の同期 I/O \`${m[0].replace(/\s*\($/, '')}\`。イベントループ全体が止まる`,
-      hint: '全リクエストの待ち → 非同期版で解消',
+      message: `Synchronous I/O \`${m[0].replace(/\s*\($/, '')}\` inside async code or request handling. It blocks the whole event loop`,
+      hint: 'Every request waits → fixed by the async version',
     }] : [];
   });
 }
@@ -106,11 +106,11 @@ function blockingIo(src) {
 function selectStar(src) {
   return src.literals.flatMap(({ start, end }) =>
     [...src.text.slice(start, end).matchAll(/SELECT\s+\*/gi)].map((m) => ({
-      at: start + m.index, message: 'SELECT * は不要列の転送とカバリングインデックス不使用を招く', hint: '転送量削減',
+      at: start + m.index, message: 'SELECT * transfers unneeded columns and prevents covering indexes', hint: 'Less data transferred',
     })));
 }
 
-// 同じ行に複数のルールが当たった場合は、先に書かれた（より具体的な）ルールだけを報告する
+// When several rules hit the same line, report only the one listed first (the more specific one)
 const RULES = [
   { id: 'PR001', check: queryInLoop },
   { id: 'PR002', check: linearSearchInLoop },
@@ -122,7 +122,7 @@ const RULES = [
 ];
 
 runCli(
-  { description: 'JS/TS のパフォーマンス劣化パターンを検出する。', usage: 'perf-review.mjs [パス ...]', version: VERSION, maxPositionals: Infinity },
+  { description: 'Detects performance-degradation patterns in JS/TS.', usage: 'perf-review.mjs [path ...]', version: VERSION, maxPositionals: Infinity },
   ({ positionals }) => {
     const files = (positionals.length > 0 ? positionals : ['.']).flatMap((target) => collectFiles(target));
     const rows = files.flatMap((file) => {
@@ -137,7 +137,7 @@ runCli(
       return [...byLine].sort(([a], [b]) => a - b).map(([, row]) => row);
     });
     console.log(rows.length === 0
-      ? 'パターン検出による所見はありません。'
-      : table(['場所', 'ルール', '内容', '計算量・待ち時間の目安'], rows));
+      ? 'No findings from pattern detection.'
+      : table(['Location', 'Rule', 'Finding', 'Complexity / latency'], rows));
   },
 );

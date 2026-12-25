@@ -1,61 +1,61 @@
 ---
 name: security-check
-description: OWASP Top 10 の観点で JavaScript / TypeScript のセキュリティリスクを洗い出す。「脆弱性チェック」「セキュリティレビュー」「/security-check」で使用。
+description: Finds JavaScript / TypeScript security risks from the OWASP Top 10 perspective. Use for "check for vulnerabilities", "security review" or "/security-check".
 metadata:
   version: "1.0.0"
 ---
 
 # security-check
 
-## 概要
-OWASP Top 10 のカテゴリに沿って、インジェクション・XSS・プロトタイプ汚染・認証不備・設定ミスなどのリスクを洗い出す。パターンで拾える危険な書き方はスクリプトで検出し、認可設計やビジネスロジックの欠陥は Claude が文脈から判断する。
+## Overview
+Finds risks such as injection, XSS, prototype pollution, broken authentication and misconfiguration along the OWASP Top 10 categories. A script detects dangerous code that patterns can catch; Claude judges authorization design and business-logic flaws from context.
 
-## 使うタイミング
-- リリース前のセキュリティ確認、外部入力を扱うコードの変更時
-- `/security-check [パス]`
+## When to use
+- Security checks before a release, and changes to code that handles external input
+- `/security-check [path]`
 
-## 手順
-1. 補助スクリプトを実行する（JS / TS / JSX / TSX / Vue / Svelte / Astro が対象）。
+## Steps
+1. Run the helper script (covers JS / TS / JSX / TSX / Vue / Svelte / Astro).
    ```bash
-   node .claude/skills/security-check/scripts/security-check.mjs <パス ...>
+   node .claude/skills/security-check/scripts/security-check.mjs <path ...>
    ```
-2. 各所見について、実際に悪用可能か（入力が外部由来か、サニタイズ済みか）をデータフローを追って判定し、誤検知を除外する。
-3. スクリプトで検出できない以下を確認する。
-   - A01 アクセス制御: エンドポイント・Server Actions ごとの認可チェック、IDOR
-   - A04 安全でない設計: レート制限、権限昇格の経路、CSRF 対策
-   - A06 脆弱なコンポーネント: `npm audit --omit=dev` の結果、新規依存の install スクリプト、ロックファイルの差分
-   - A09 ログ: 認証失敗の記録、ログへの機密情報出力
-4. 「出力フォーマット」で報告する。攻撃シナリオと修正コードを必ず添える。
+2. For each finding, follow the data flow to judge whether it's actually exploitable (whether the input comes from outside, whether it's already sanitized), and drop false positives.
+3. Check the following, which the script can't detect.
+   - A01 Access control: authorization checks per endpoint and per Server Action, IDOR
+   - A04 Insecure design: rate limiting, privilege-escalation paths, CSRF protection
+   - A06 Vulnerable components: `npm audit --omit=dev` results, install scripts of new dependencies, lockfile diffs
+   - A09 Logging: recording authentication failures, sensitive data written to logs
+4. Report using "Output format". Always include the attack scenario and fixed code.
 
-## 検出ルール
-`security-check.mjs` の `RULES` 配列に、ID・OWASP カテゴリ・重大度・正規表現・説明を 1 件ずつ並べている。追加は配列に足すだけでよい。一致がコメント・文字列の中で始まる場合は自動で除外される。
+## Detection rules
+The `RULES` array in `security-check.mjs` lists one entry per rule: ID, OWASP category, severity, regex and description. To add a rule, add an entry to the array. Matches that start inside comments or strings are excluded automatically.
 
-| 分類 | 主な検出対象 |
+| Group | Main targets |
 |---|---|
-| インジェクション | SQL の文字列組み立て、`eval` / `new Function`、`exec`、NoSQL 演算子、XSS（`innerHTML` / `dangerouslySetInnerHTML` / `v-html` / `{@html}`） |
-| 暗号・認証 | MD5 / SHA-1、`Math.random` によるトークン、秘密情報の直書き、TLS 検証の無効化、`jwt.decode`、`localStorage` のトークン |
-| アクセス制御 | パストラバーサル、オープンリダイレクト |
-| その他 | プロトタイプ汚染、ワイルドカード CORS、SSRF |
+| Injection | SQL built from strings, `eval` / `new Function`, `exec`, NoSQL operators, XSS (`innerHTML` / `dangerouslySetInnerHTML` / `v-html` / `{@html}`) |
+| Cryptography and authentication | MD5 / SHA-1, tokens from `Math.random`, hard-coded secrets, disabled TLS verification, `jwt.decode`, tokens in `localStorage` |
+| Access control | Path traversal, open redirects |
+| Other | Prototype pollution, wildcard CORS, SSRF |
 
-## 出力フォーマット
+## Output format
 ```markdown
-## セキュリティチェック結果
-| 重大度 | OWASP | 場所 | リスク | 攻撃シナリオ | 修正案 |
-### スクリプト対象外で確認した項目
-- A01 / A04 / A06 / A09 の確認結果
+## Security check results
+| Severity | OWASP | Location | Risk | Attack scenario | Suggested fix |
+### Items checked outside the script
+- Results for A01 / A04 / A06 / A09
 ```
 
-## 制約・注意
-- OWASP カテゴリ ID は Top 10 2021 版に準拠。最新版で番号・名称が変わっている可能性があるため、運用前に公式の最新版と突き合わせること。
-- 入力を別の変数に受けてから使う書き方（`const { id } = req.params` の後の利用）は検出できない。Claude が追う。
-- 本スキルは診断補助であり、ペネトレーションテストの代替ではない。
-- 終了コード: High があれば 1、引数の誤りは 2。
+## Constraints and notes
+- OWASP category IDs follow the 2021 Top 10. Numbers and names may differ in the latest edition, so compare against the latest official version before relying on them.
+- Code that copies input into another variable before using it (`const { id } = req.params`, then using `id`) isn't detected. Claude follows it.
+- This skill assists diagnosis; it doesn't replace penetration testing.
+- Exit codes: 1 if there are High findings, 2 for invalid arguments.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力フォーマット・終了コードの非互換変更、OWASP 版の切り替え
-- MINOR: ルール追加
-- PATCH: 正規表現の誤検知修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the output format or exit codes; switching the OWASP edition
+- MINOR: new rules
+- PATCH: regex false-positive fixes
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の security-check 1.0.0 を JS/TS 用に移植） |
+| 1.0.0 | 2026-12-18 | Initial release (port of security-check 1.0.0 from claude-agents-python to JS/TS) |

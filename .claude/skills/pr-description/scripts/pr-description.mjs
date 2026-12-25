@@ -1,4 +1,4 @@
-/** pr-description 補助スクリプト: PR テンプレートに沿って説明文の下書きを作る。 */
+/** pr-description helper script: drafts a description that follows the PR template. */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { git, gitRef, isTestFile, parseNameStatus, readText, runCli } from '../../_shared/cli.mjs';
@@ -12,8 +12,8 @@ const TEMPLATE_PATHS = [
   'pull_request_template.md',
   '.github/PULL_REQUEST_TEMPLATE/default.md',
 ];
-const DEFAULT_TEMPLATE = '## 概要\n\n## 変更内容\n\n## テスト\n\n## 関連 Issue\n\n## レビュー観点\n';
-const STATUS = { A: '追加', M: '変更', D: '削除', R: '移動' };
+const DEFAULT_TEMPLATE = '## Summary\n\n## Changes\n\n## Tests\n\n## Related issues\n\n## Review focus\n';
+const STATUS = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed' };
 
 function findIssues({ branch, commits }) {
   const text = [branch, ...commits].join(' ');
@@ -23,18 +23,18 @@ function findIssues({ branch, commits }) {
   ])];
 }
 
-/** 見出しのキーワード → 本文。上から順に最初に一致したものを使う。 */
+/** Heading keywords → body. The first match from the top is used. Japanese keywords are kept to support Japanese PR templates. */
 const FILLERS = [
-  { keywords: ['概要', 'summary', 'description', '背景', 'why', '目的'], fill: () => 'TODO: なぜこの変更が必要か（背景・目的）を 2〜3 文で' },
+  { keywords: ['概要', 'summary', 'description', '背景', 'why', '目的'], fill: () => 'TODO: why this change is needed (background, purpose), in 2 or 3 sentences' },
   {
     keywords: ['変更', 'changes', 'what', '内容'],
     fill: (_, { commits, files }) => {
       const listed = files.slice(0, MAX_FILES).map((file) => `- ${STATUS[file.status] ?? file.status}: \`${file.path}\``);
-      if (files.length > MAX_FILES) listed.push(`- ほか ${files.length - MAX_FILES} ファイル`);
+      if (files.length > MAX_FILES) listed.push(`- and ${files.length - MAX_FILES} more files`);
       return [
-        commits.map((subject) => `- ${subject}`).join('\n') || '- （コミットなし）',
+        commits.map((subject) => `- ${subject}`).join('\n') || '- (no commits)',
         '',
-        `<details><summary>変更ファイル（${files.length}）</summary>`,
+        `<details><summary>Changed files (${files.length})</summary>`,
         '',
         ...listed,
         '</details>',
@@ -45,19 +45,19 @@ const FILLERS = [
     keywords: ['テスト', 'test', '動作確認', '確認方法', 'how to'],
     fill: (body, { files }) => {
       const tests = files.filter((file) => isTestFile(file.path)).map((file) => `- \`${file.path}\``);
-      const checklist = body.includes('- [') ? `\n\n${body}` : ''; // テンプレートのチェックリストは残す
-      return `変更・追加したテスト:\n${tests.join('\n') || '- テストファイルの変更なし（TODO: 理由または手動確認手順）'}${checklist}`;
+      const checklist = body.includes('- [') ? `\n\n${body}` : ''; // Keep the checklist from the template
+      return `Tests changed or added:\n${tests.join('\n') || '- No test files changed (TODO: the reason, or manual verification steps)'}${checklist}`;
     },
   },
   {
     keywords: ['issue', '関連', 'related', 'ticket', 'チケット'],
-    fill: (_, context) => findIssues(context).map((issue) => `- ${issue}`).join('\n') || '- TODO: 関連 Issue（なければ「なし」）',
+    fill: (_, context) => findIssues(context).map((issue) => `- ${issue}`).join('\n') || '- TODO: related issues ("None" if there are none)',
   },
 ];
 
 function loadTemplate(repo) {
   const found = TEMPLATE_PATHS.map((name) => path.join(repo, name)).find((file) => existsSync(file));
-  return (found ? readText(found) : DEFAULT_TEMPLATE).replace(/<!--[\s\S]*?-->/g, ''); // 記入ガイドのコメントは除く
+  return (found ? readText(found) : DEFAULT_TEMPLATE).replace(/<!--[\s\S]*?-->/g, ''); // Drop comments that explain how to fill in the template
 }
 
 function fillTemplate(template, context) {
@@ -74,7 +74,7 @@ function fillTemplate(template, context) {
 
 runCli(
   {
-    description: 'PR テンプレートに沿って説明文の下書きを標準出力に書く。',
+    description: 'Writes a draft description that follows the PR template to standard output.',
     usage: 'pr-description.mjs [--base main] [--repo .]',
     version: VERSION,
     options: { base: { type: 'string', default: 'main' }, repo: { type: 'string', default: '.' } },

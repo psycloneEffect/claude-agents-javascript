@@ -1,50 +1,50 @@
 ---
 name: env-check
-description: 環境変数の設定漏れ、本番/開発の差分、コードで使っているのに未定義のキー、クライアントへの秘密情報の露出を検出する。「環境変数チェック」「/env-check」で使用。
+description: Detects missing environment variables, differences between production and development, keys used in code but never defined, and secrets exposed to the client. Use for "check the environment variables" or "/env-check".
 metadata:
   version: "1.0.0"
 ---
 
 # env-check
 
-## 概要
-`.env.example`（定義の正）と各環境の `.env*` ファイル、およびソースコード中の参照（`process.env` / `import.meta.env` / `Bun.env` / `Deno.env`）を突き合わせ、設定漏れ・未宣言の使用・本番に開発用の値が入っている疑いを検出する。`NEXT_PUBLIC_` や `VITE_` など、バンドルに埋め込まれる接頭辞が付いた秘密情報も検出する。**値そのものは出力しない。**
+## Overview
+Compares `.env.example` (the source of truth for definitions), each environment's `.env*` file and the references in the source code (`process.env` / `import.meta.env` / `Bun.env` / `Deno.env`) to detect missing settings, undeclared use and development values that may have ended up in production. It also detects secrets with a prefix that embeds them in the bundle, such as `NEXT_PUBLIC_` or `VITE_`. **It never prints the values themselves.**
 
-## 使うタイミング
-- デプロイ前（`deploy-checklist` から参照）、環境変数を追加・削除した PR
+## When to use
+- Before deployment (referenced from `deploy-checklist`), PRs that add or remove environment variables
 - `/env-check [--env .env.production]`
 
-## 手順
-1. 補助スクリプトを実行する。`--env` 省略時は `.env*` を自動検出する。
+## Steps
+1. Run the helper script. Without `--env`, it finds `.env*` files automatically.
    ```bash
    node .claude/skills/env-check/scripts/env-check.mjs
    ```
-2. 結果を分類する。
-   - 未宣言の使用: `.env.example` へ追記を提案（説明コメント付き）
-   - 定義のみで未使用: 削除候補（ただし外部ツールが読む変数の可能性を確認）
-   - 本番の危険値: 該当キー名のみ報告し、値は表示しない
-   - クライアントへの公開: 接頭辞を外してサーバー側だけで読む。既に公開済みなら鍵の再発行を勧める
-3. Secret Manager / CI 変数 / Vercel などの管理画面で管理している場合は、ユーザーにキー一覧（値なし）の提供を依頼して照合する。
+2. Sort the results.
+   - Undeclared use: suggest adding the key to `.env.example` (with a comment explaining it)
+   - Defined but unused: a candidate for removal (but check whether an external tool reads it)
+   - Unsafe production value: report only the key name, never the value
+   - Exposed to the client: remove the prefix and read it only on the server. If it has already been published, recommend reissuing the key
+3. If variables are managed in Secret Manager, CI variables or a dashboard such as Vercel's, ask the user for the list of keys (without values) and compare against it.
 
-## 出力フォーマット
+## Output format
 ```markdown
-## 環境変数チェック
-| 検査 | キー | 場所 | 対応案 |
-（値は一切記載しない）
+## Environment variable check
+| Check | Key | Location | Suggested action |
+(never include values)
 ```
 
-## 制約・注意
-- `.env` 実ファイルには秘密情報が含まれる。読み取りはスクリプトに任せ、Claude が直接開かない。値を会話・レポートに出さない。
-- `.env.<mode>` は `.env` の上に重ねて読まれる前提で、`.env` にあるキーは定義済みとみなす。
-- 動的なキー参照（`process.env[name]`）と、`env.ts` などで検証してから配る構成の未使用判定はできない。
-- 危険値の判定はヒューリスティック（空値・`localhost`・`changeme`・DEBUG 系キーの有効化など）。
-- 終了コード: 「未使用の可能性」以外の所見があれば 1、`.env.example` がなければ 2。
+## Constraints and notes
+- Real `.env` files contain secrets. Leave reading them to the script; Claude doesn't open them directly. Never put values in the conversation or in reports.
+- `.env.<mode>` is assumed to be layered on top of `.env`, so keys in `.env` count as defined.
+- Dynamic key references (`process.env[name]`) can't be followed, and unused keys can't be judged in projects that validate variables in a file such as `env.ts` and pass them on from there.
+- Unsafe values are detected heuristically (empty values, `localhost`, `changeme`, enabled DEBUG-type keys, etc.).
+- Exit codes: 1 if there are findings other than "Possibly unused", 2 if `.env.example` doesn't exist.
 
-## バージョン管理（SemVer）
-- MAJOR: 出力形式・終了コードの非互換変更
-- MINOR: 参照パターン・検査の追加
-- PATCH: 判定ロジックの修正
+## Versioning (SemVer)
+- MAJOR: incompatible changes to the output format or exit codes
+- MINOR: new reference patterns or checks
+- PATCH: fixes to detection logic
 
-| Version | Date | 内容 |
+| Version | Date | Changes |
 |---|---|---|
-| 1.0.0 | 2026-12-18 | 初版（claude-agents-python の env-check 1.0.0 を移植。分割代入とクライアント公開の検査を追加） |
+| 1.0.0 | 2026-12-18 | Initial release (port of env-check 1.0.0 from claude-agents-python, with checks for destructuring and client exposure added) |

@@ -1,4 +1,4 @@
-/** refactor 補助スクリプト: コードの臭いを検出し、対応するリファクタリング手法を提案する。 */
+/** refactor helper script: detects code smells and suggests matching refactoring techniques. */
 import { collectFiles, displayPath, isTestFile, runCli, table } from '../../_shared/cli.mjs';
 import { JsSource } from '../../_shared/js-source.mjs';
 
@@ -9,17 +9,17 @@ const KEYWORDS = new Set(
     + 'import in instanceof let new null of return super switch this throw true try typeof undefined var void while yield').split(' '),
 );
 
-/** 臭い → 処方。チーム独自の手法はここに追加する。 */
+/** Smell → remedies. Add your team's own techniques here. */
 const CATALOG = {
-  重複コード: ['Extract Function', 'Pull Up Method', 'Form Template Method'],
-  長い関数: ['Extract Function', 'Replace Temp with Query', 'Decompose Conditional', 'カスタムフック / 子コンポーネントの抽出（React）'],
-  長い引数リスト: ['Introduce Parameter Object（オブジェクト引数 + 分割代入）', 'Preserve Whole Object', 'Remove Flag Argument'],
-  巨大なクラス: ['Extract Class', 'Extract Module（状態を持たない関数へ）', 'Replace Subclass with Delegate'],
+  'Duplicated code': ['Extract Function', 'Pull Up Method', 'Form Template Method'],
+  'Long function': ['Extract Function', 'Replace Temp with Query', 'Decompose Conditional', 'Extract a custom hook / child component (React)'],
+  'Long parameter list': ['Introduce Parameter Object (an object argument + destructuring)', 'Preserve Whole Object', 'Remove Flag Argument'],
+  'Large class': ['Extract Class', 'Extract Module (into stateless functions)', 'Replace Subclass with Delegate'],
 };
 
-const label = (src, node) => `${displayPath(src.path)}:${node.line} ${node.owner ? `${node.owner}.` : ''}${node.name ?? '(無名)'}`;
+const label = (src, node) => `${displayPath(src.path)}:${node.line} ${node.owner ? `${node.owner}.` : ''}${node.name ?? '(anonymous)'}`;
 
-/** 変数名とリテラルの違いを無視した、本体の構造を表す文字列。プロパティ名は残す。 */
+/** A string representing the body's structure, ignoring differences in variable names and literals. Property names are kept. */
 function fingerprint(src, fn) {
   const tokens = src.code.slice(fn.bodyStart, fn.bodyEnd).match(/[A-Za-z_$][\w$]*|\d[\w.]*|\.\.\.|["'`]|[^\s\w]/g) ?? [];
   if (tokens.length < LIMITS.duplicateTokens) return null;
@@ -43,11 +43,11 @@ function duplicates(sources) {
   const groups = [...buckets.values()].filter((group) => group.length > 1);
   const reported = new Set(groups.flat().map(({ fn }) => fn));
   return groups
-    .filter(([{ fn }]) => !reported.has(fn.parent)) // 外側が重複なら内側は自明
+    .filter(([{ fn }]) => !reported.has(fn.parent)) // If the outer function is a duplicate, the inner one obviously is too
     .map(([first, ...rest]) => ({
-      kind: '重複コード',
+      kind: 'Duplicated code',
       location: label(first.src, first.fn),
-      detail: `構造が同一: ${rest.map(({ src, fn }) => label(src, fn)).join(', ')}`,
+      detail: `Same structure as: ${rest.map(({ src, fn }) => label(src, fn)).join(', ')}`,
     }));
 }
 
@@ -55,9 +55,9 @@ function smellsIn(src) {
   const smells = [];
   for (const fn of src.functions) {
     const lines = fn.endLine - fn.line + 1;
-    if (lines > LIMITS.functionLines && !isTestFile(src.path)) smells.push({ kind: '長い関数', location: label(src, fn), detail: `${lines} 行` });
+    if (lines > LIMITS.functionLines && !isTestFile(src.path)) smells.push({ kind: 'Long function', location: label(src, fn), detail: `${lines} lines` });
     if (fn.params.length > LIMITS.params) {
-      smells.push({ kind: '長い引数リスト', location: label(src, fn), detail: `${fn.params.length} 個: ${fn.params.map((p) => p.name).join(', ')}` });
+      smells.push({ kind: 'Long parameter list', location: label(src, fn), detail: `${fn.params.length} parameters: ${fn.params.map((p) => p.name).join(', ')}` });
     }
   }
   for (const cls of src.classes) {
@@ -65,19 +65,19 @@ function smellsIn(src) {
     const assigned = [...src.code.slice(cls.bodyStart, cls.bodyEnd).matchAll(/\bthis\.(#?[\w$]+)\s*=(?!=)/g)].map((m) => m[1]);
     const fields = new Set([...cls.fields, ...assigned]);
     if (methods.length > LIMITS.classMethods || fields.size > LIMITS.classFields) {
-      smells.push({ kind: '巨大なクラス', location: label(src, cls), detail: `メソッド ${methods.length} / フィールド ${fields.size}` });
+      smells.push({ kind: 'Large class', location: label(src, cls), detail: `${methods.length} methods / ${fields.size} fields` });
     }
   }
   return smells;
 }
 
 runCli(
-  { description: 'コードの臭いと候補手法を出力する。', usage: 'refactor-scan.mjs [パス ...]', version: VERSION, maxPositionals: Infinity },
+  { description: 'Prints code smells and candidate techniques.', usage: 'refactor-scan.mjs [path ...]', version: VERSION, maxPositionals: Infinity },
   ({ positionals }) => {
     const sources = (positionals.length > 0 ? positionals : ['.']).flatMap((target) => collectFiles(target)).map(JsSource.load);
     const smells = [...duplicates(sources), ...sources.flatMap(smellsIn)];
     console.log(smells.length === 0
-      ? '検出された臭いはありません。'
-      : table(['臭い', '場所', '詳細', '候補手法'], smells.map((s) => [s.kind, s.location, s.detail, CATALOG[s.kind].join(' / ')])));
+      ? 'No smells found.'
+      : table(['Smell', 'Location', 'Details', 'Candidate techniques'], smells.map((s) => [s.kind, s.location, s.detail, CATALOG[s.kind].join(' / ')])));
   },
 );

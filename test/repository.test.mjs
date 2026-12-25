@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { addFiles, git, project, runSkill } from './helpers.mjs';
 
 describe('env-check', () => {
-  it('未宣言・未設定・公開される秘密を報告し、値は出さない', (t) => {
+  it('reports undeclared keys, unset keys and exposed secrets without printing values', (t) => {
     const secret = 'super-' + 'secret-value';
     const cwd = project(t, {
       '.env.example': 'API_URL=\nDB_PASSWORD=\n',
@@ -20,15 +20,15 @@ describe('env-check', () => {
 });
 
 describe('commit-msg', () => {
-  it('規約に沿うメッセージだけを通す', () => {
+  it('accepts only messages that follow the convention', () => {
     const validate = (message) => runSkill('commit-msg/commit-msg', ['--validate', message]).status;
     assert.equal(validate('feat(auth): add SSO login'), 0);
-    assert.equal(validate('SSO を追加した。'), 1);
+    assert.equal(validate('Added SSO.'), 1);
   });
 });
 
 describe('changelog-writer', () => {
-  it('package.json の版から、破壊的変更を含む次の版を求める', (t) => {
+  it('works out the next version from package.json when there is a breaking change', (t) => {
     const cwd = project(t, { 'package.json': { name: 'x', version: '1.4.2' } });
     git(cwd, 'init', '-q');
     git(cwd, 'add', '.');
@@ -44,7 +44,7 @@ describe('changelog-writer', () => {
 });
 
 describe('dev-skills', () => {
-  it('同梱のスキルがすべて整合している', () => {
+  it('finds every bundled skill consistent', () => {
     const result = runSkill('dev-skills/skill-registry', ['audit']);
     assert.equal(result.status, 0, result.stdout + result.stderr);
   });

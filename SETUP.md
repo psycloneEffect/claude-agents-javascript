@@ -1,91 +1,91 @@
-# JavaScript / TypeScript個人開発向け サブエージェント構成
+# Subagent setup for solo JavaScript / TypeScript development
 
-人間がOrchestratorに徹し、実作業を7体のサブエージェントに委譲するための定義一式です。導入手順は [README.md](./README.md) にあります。ここでは設計意図と運用の仕方を説明します。
+A set of definitions that lets you stay the orchestrator and delegate the actual work to seven subagents. Installation is covered in [README.md](./README.md); this document explains the design and how to work with it.
 
-## 7体の役割とモデル配分
+## The seven roles and their models
 
-| エージェント | 役割 | 書込権限 | 使うスキル | モデル (effort) |
+| Agent | Role | May write to | Skills | Model (effort) |
 | --- | --- | --- | --- | --- |
-| `librarian` | ライブラリ選定・API調査・バージョン互換 | メモリのみ | — | sonnet (medium) |
-| `implementer` | 実装 | テスト以外 | `refactor` | sonnet (medium) |
-| `test-author` | テスト作成 | テストファイルのみ | `test-gen` `edge-case-finder` `e2e-scenario` | sonnet (medium) |
-| `test-runner` | テスト実行と失敗の要約 | なし | — | haiku |
-| `debugger` | 原因究明と最小修正 | あり | — | sonnet (high) |
-| `reviewer` | 読み取り専用レビュー | メモリのみ | `code-review` `security-check` `perf-review` `naming-review` | sonnet (high) |
-| `documenter` | JSDoc / README / CHANGELOG | ドキュメント | `doc-gen` `readme-update` `changelog-writer` `api-doc` | sonnet (low) |
+| `librarian` | Library selection, API research, version compatibility | Its memory only | — | sonnet (medium) |
+| `implementer` | Implementation | Everything except tests | `refactor` | sonnet (medium) |
+| `test-author` | Writing tests | Test files only | `test-gen` `edge-case-finder` `e2e-scenario` | sonnet (medium) |
+| `test-runner` | Running tests and summarizing failures | Nothing | — | haiku |
+| `debugger` | Root-cause analysis and minimal fixes | Anything | — | sonnet (high) |
+| `reviewer` | Read-only review | Its memory only | `code-review` `security-check` `perf-review` `naming-review` | sonnet (high) |
+| `documenter` | JSDoc / README / CHANGELOG | Documentation | `doc-gen` `readme-update` `changelog-writer` `api-doc` | sonnet (low) |
 
-配分には意図があります。**判断の質が成果を左右する役割（debugger, reviewer）はeffortを高く、手順が明確な役割（implementer, test-author）は中程度に、出力を要約するだけの役割（test-runner）はhaiku** にしています。メインセッションはOpusで走らせ、あなたはそこで指揮に専念する想定です。モデルの変え方はREADMEの「モデルとコストの設定」を参照してください。
+The settings are deliberate. **Roles where judgment decides the outcome (debugger, reviewer) get high effort, roles with well-defined steps (implementer, test-author) get medium, and the role that only summarizes output (test-runner) gets haiku.** The main session is meant to run on Opus, and that is where you direct the work. To change models, see "Models and cost" in the README.
 
-## 権限の分離が設計の中心
+## Separating write access is the core of the design
 
-この構成の要は、役割分担そのものより **書き込み権限の非対称性** にあります。
+What matters most here is not the division of roles itself but **who may write where**.
 
-- `implementer` はテストを触れない → テストを書き換えて通す事故が起きない
-- `test-author` は実装を触れない → テストを実装に迎合させる事故が起きない
-- `reviewer` と `test-runner` は `disallowedTools: Write, Edit` で読み取り専用 → 指摘と修正が混ざらない
+- `implementer` can't touch tests → no rewriting a test to make it pass
+- `test-author` can't touch the implementation → no bending a test to fit the implementation
+- `reviewer` and `test-runner` are read-only through `disallowedTools: Write, Edit` → findings and fixes don't get mixed up
 
-単一のエージェントに全部やらせると、これらは静かに混線します。分けることで、判断が必要な場面が必ずあなたのところに上がってきます。それがOrchestratorでいるということです。
+Give everything to a single agent and these quietly blur. Splitting them means every decision that needs judgment comes back to you. That is what being the orchestrator means.
 
-最初の2つはプロンプトによる約束で、最後の1つはツールの制限です。強さが違う点に注意してください。
+The first two are promises made in the prompt; the last is a tool restriction. They are not equally strong.
 
-### テストファイルの範囲
+### What counts as a test file
 
-JavaScriptではテストを実装の隣に置くことが多いため、ディレクトリだけでは区別できません。この定義集では次をテストファイルとして扱います。
+JavaScript projects often keep tests next to the implementation, so directories alone don't tell them apart. These definitions treat the following as test files:
 
-- `tests/` `test/` `__tests__/` `e2e/` の配下
-- `*.test.*` と `*.spec.*`
+- Anything under `tests/`, `test/`, `__tests__/` or `e2e/`
+- `*.test.*` and `*.spec.*`
 
-## 1サイクルの回し方
+## One development cycle
 
+```text
+1. You: decide what to build (don't delegate this)
+   ↓ if needed
+2. @agent-librarian Compare HTTP clients for this use case. Check whether the built-in fetch is enough.
+   ↓ you choose what to adopt
+3. Settle the approach in plan mode (Shift+Tab)
+   ↓ you approve the plan
+4. @agent-implementer Implement the plan I approved.
+   ↓
+5. @agent-test-author Write tests for the new feature.
+   ↓
+6. @agent-test-runner Run the tests.
+   ↓ if something fails
+7. @agent-debugger Fix this failure. → back to 6
+   ↓ once everything passes
+8. @agent-reviewer Review these changes.
+   ↓ you decide which findings to act on
+9. @agent-documenter Update the JSDoc and README.
+   ↓
+10. /commit-msg → you commit
 ```
-1. あなた: 何を作るかを決める（ここは委譲しない）
-   ↓ 必要なら
-2. @agent-librarian このユースケースに合うHTTPクライアントを比較して。標準の fetch で足りるかも見て
-   ↓ あなたが採用を決定
-3. Plan mode（Shift+Tab）で方針を固める
-   ↓ あなたが計画を承認
-4. @agent-implementer 承認した方針で実装して
-   ↓
-5. @agent-test-author 追加された機能のテストを書いて
-   ↓
-6. @agent-test-runner テストを回して
-   ↓ 失敗したら
-7. @agent-debugger この失敗を直して → 6に戻る
-   ↓ 通ったら
-8. @agent-reviewer 今回の変更をレビューして
-   ↓ あなたが指摘の採否を決定
-9. @agent-documenter JSDocとREADMEを更新して
-   ↓
-10. /commit-msg → あなたがコミット
-```
 
-依存パッケージの追加は、2で決めてからあなたが `npm install` を承認します。`implementer` には勝手に追加しないよう指示してあります。
+New dependencies are decided in step 2, and you approve the `npm install`. `implementer` is told not to add dependencies on its own.
 
-## エージェントとスキルの使い分け
+## Agents or skills
 
-| | エージェント | スキル |
+| | Agent | Skill |
 | --- | --- | --- |
-| 何か | 独立した文脈で働く担当者 | 手順書と補助スクリプト |
-| 呼び方 | `@agent-reviewer` | `/code-review` |
-| 向く場面 | 出力が長い、書き込み権限を絞りたい、並列にしたい | 今の会話のまま、決まった手順で片付けたい |
+| What it is | A worker with its own context | Instructions plus helper scripts |
+| How to call it | `@agent-reviewer` | `/code-review` |
+| Good for | Long output, restricted write access, parallel work | Getting a fixed procedure done in the current conversation |
 
-エージェントの `skills:` に書いたスキルは、そのエージェントの起動時に読み込まれます。たとえば `reviewer` は4つのレビュー用スキルの手順を最初から持っています。
+Skills listed under `skills:` in an agent are loaded when that agent starts. `reviewer`, for example, has the instructions of the four review skills from the beginning.
 
-機械的に判定できるもの（空の `catch`、`var`、ループ内のDB呼び出しなど）はスクリプトが拾い、文脈が要る判断はClaudeが行います。スクリプトの結果は手がかりであって結論ではありません。
+Scripts catch what can be decided mechanically (empty `catch` blocks, `var`, database calls inside loops, and so on), and Claude makes the calls that need context. Script results are leads, not conclusions.
 
-## 蓄積させる
+## Building up knowledge
 
-育てる場所は3つあります。
+There are three places that grow over time.
 
-| 場所 | 書くもの | 書く人 |
+| Location | What goes there | Who writes it |
 | --- | --- | --- |
-| `.claude/agent-memory/` | レビューの傾向、ライブラリの採否と理由 | `reviewer` と `librarian` |
-| `skills/code-review/checklist.md` | 繰り返し指摘した内容を規約にしたもの | あなた（Claudeが提案） |
-| `skills/deploy-checklist/incidents.md` | 過去の障害と確認すべきこと | あなた（Claudeが提案） |
+| `.claude/agent-memory/` | Review trends; libraries adopted or rejected, and why | `reviewer` and `librarian` |
+| `.claude/skills/code-review/checklist.md` | Findings raised repeatedly, turned into conventions | You (Claude proposes) |
+| `.claude/skills/deploy-checklist/incidents.md` | Past incidents and what to check | You (Claude proposes) |
 
-## 制約を機械的に強制したい場合
+## Enforcing constraints mechanically
 
-「テストを触らない」といった指示は、100%の保証ではありません。確実に止めたい場合は、`PreToolUse` フックで対象パスへの書き込みを終了コード2でブロックします。
+Instructions such as "don't touch the tests" are not guarantees. To enforce one, use a `PreToolUse` hook that blocks writes to the target paths with exit code 2.
 
 `.claude/hooks/deny-tests.mjs`:
 
@@ -97,12 +97,12 @@ const { cwd, tool_input: input } = JSON.parse(readFileSync(0, 'utf8'));
 const path = relative(cwd, input.file_path ?? '').replaceAll('\\', '/');
 
 if (/(^|\/)(tests?|__tests__|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(path)) {
-  console.error(`テストファイルは編集できません: ${path}`);
+  console.error(`Test files cannot be edited: ${path}`);
   process.exit(2);
 }
 ```
 
-`implementer.md` のフロントマターに足す内容:
+Add this to the front matter of `implementer.md`:
 
 ```yaml
 hooks:
@@ -113,10 +113,10 @@ hooks:
           command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/deny-tests.mjs"
 ```
 
-`Edit` と `Write` だけを止めるので、Bash経由の書き込みは防げません。まずはフックなしで運用し、実際に越境が起きた役割にだけ足すのが現実的です。
+This stops only `Edit` and `Write`; it doesn't prevent writes through Bash. Start without hooks, and add them only for roles that have actually overstepped.
 
-## 意図的に入れていないもの
+## Deliberately left out
 
-- **planner** — 組み込みの Plan サブエージェントとPlan modeで足ります。方針決定はあなたが握るべき部分なので、専用エージェントを作ると委譲しすぎになります
-- **explorer** — 組み込みの Explore がコードベース検索を担当します。`librarian` は外部ライブラリ調査に特化させ、役割の重複を避けています
-- **フレームワーク専用のエージェント** — React用、Next.js用などは分けていません。違いは `CLAUDE.md` に書けば全員に伝わります
+- **planner**: the built-in Plan subagent and plan mode are enough. Deciding the approach is the part you should keep, and a dedicated agent would delegate too much
+- **explorer**: the built-in Explore searches the codebase. `librarian` focuses on external libraries to avoid overlapping with it
+- **Framework-specific agents**: there are no separate agents for React, Next.js and so on. Write the differences in `CLAUDE.md` and every agent picks them up

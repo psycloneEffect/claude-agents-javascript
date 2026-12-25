@@ -1,14 +1,14 @@
-/** deploy-checklist 補助スクリプト: リポジトリ構成と過去障害からデプロイ前チェックリストを作る。 */
+/** deploy-checklist helper script: builds a pre-deployment checklist from what the repository contains and past incidents. */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listFiles, readJsonIfExists, readText, runCli } from '../../_shared/cli.mjs';
 
 const VERSION = '1.0.0';
-const PHASES = { before: 'デプロイ前', during: 'デプロイ中', after: 'デプロイ後' };
+const PHASES = { before: 'Before deployment', during: 'During deployment', after: 'After deployment' };
 const DEFAULT_INCIDENTS = fileURLToPath(new URL('../incidents.md', import.meta.url));
 
-/** 構成の検出。キーは incidents.md のタグとしても使う。 */
+/** Detects what the repository contains. The keys are also used as tags in incidents.md. */
 const FACTS = {
   migration: ({ files }) => files.some((f) => /(^|\/)(migrations|drizzle)\/.+/.test(f)),
   container: ({ files }) => files.some((f) => /(^|\/)(Dockerfile|(docker-)?compose[^/]*\.ya?ml)$|^(k8s|helm)\//.test(f)),
@@ -19,47 +19,47 @@ const FACTS = {
   dependency: ({ pkg }) => !!pkg,
 };
 
-/** [必要な構成（null は常に）, 出典, フェーズ, 項目] */
+/** [required feature (null means always), source, phase, item] */
 const ITEMS = [
-  [null, '共通', 'before', 'CI（テスト・Lint・型検査・ビルド）が対象コミットで成功している'],
-  [null, '共通', 'before', 'リリース対象の差分とチケットが一致している（意図しない変更が混入していない）'],
-  [null, '共通', 'before', 'ロールバック手順と判断基準（誰が・何を見て判断するか）が決まっている'],
-  [null, '共通', 'before', 'デプロイ時間帯と関係者への周知が済んでいる'],
-  [null, '共通', 'during', 'エラーレート・レイテンシのダッシュボードを監視している'],
-  [null, '共通', 'after', '主要導線のスモークテストを実施した'],
-  [null, '共通', 'after', 'エラーログに新規の例外が出ていない（目安: デプロイ後 15〜30 分）'],
-  ['dependency', 'Node.js', 'before', 'ロックファイルがコミット済みで、`npm ci`（または --frozen-lockfile）で再現ビルドできる'],
-  ['dependency', 'Node.js', 'before', '本番の Node.js の版が `engines` / `.nvmrc` と CI の版に一致している'],
-  ['dependency', 'Node.js', 'before', '`npm audit --omit=dev` に未対応の high / critical がない'],
-  ['dependency', 'Node.js', 'before', '実行時に必要なパッケージが devDependencies に入っていない'],
-  ['frontend', 'フロントエンド', 'before', 'ビルド時に埋め込まれる公開用の環境変数が本番の値になっている（秘密情報を含まない）'],
-  ['frontend', 'フロントエンド', 'before', 'ソースマップの公開範囲とバンドルサイズの増分を確認した'],
-  ['frontend', 'フロントエンド', 'during', '旧バージョンを開いたままの利用者が、古いチャンクの読み込み失敗（ChunkLoadError）に陥らない'],
-  ['frontend', 'フロントエンド', 'after', 'CDN / ブラウザキャッシュが更新され、新しいアセットが配信されている'],
-  ['migration', 'DB マイグレーション', 'before', 'マイグレーションが旧バージョンのアプリと互換（expand → contract の順序）'],
-  ['migration', 'DB マイグレーション', 'before', '大規模テーブルへの変更はロック方式と所要時間を本番相当データで確認済み'],
-  ['migration', 'DB マイグレーション', 'before', 'ダウンマイグレーション、またはロールフォワード方針が決まっている'],
-  ['migration', 'DB マイグレーション', 'before', '本番 DB のバックアップ / スナップショット取得を確認した'],
-  ['container', 'コンテナ', 'before', 'デプロイするイメージのタグ / ダイジェストが CI 成果物と一致している'],
-  ['container', 'コンテナ', 'before', 'リソース上限（`--max-old-space-size` を含む）とヘルスチェック設定を確認した'],
-  ['container', 'コンテナ', 'during', 'SIGTERM で処理中のリクエストを終えてから停止し、新旧コンテナが混在しても問題ない'],
-  ['env', '環境変数', 'before', '`.env.example` の新規キーが本番の設定（Secret 等）に登録済み（env-check で確認）'],
-  ['flag', 'フィーチャーフラグ', 'before', '新規フラグの本番での初期値と、無効化する手順を確認した'],
-  ['npm', 'npm パッケージ', 'before', '`npm pack --dry-run` で、公開物に不要なファイルや秘密情報が含まれていない'],
-  ['npm', 'npm パッケージ', 'before', '`version` が変更内容に合う SemVer で、公開済みの版と重複していない'],
+  [null, 'Common', 'before', 'CI (tests, lint, type check, build) passes on the target commit'],
+  [null, 'Common', 'before', 'The release diff matches the tickets (no unintended changes have slipped in)'],
+  [null, 'Common', 'before', 'The rollback procedure and decision criteria (who decides, based on what) are settled'],
+  [null, 'Common', 'before', 'The deployment window is set and everyone involved has been told'],
+  [null, 'Common', 'during', 'The error rate and latency dashboards are being watched'],
+  [null, 'Common', 'after', 'Smoke tests of the main user flows are done'],
+  [null, 'Common', 'after', 'No new exceptions appear in the error logs (guideline: 15 to 30 minutes after deployment)'],
+  ['dependency', 'Node.js', 'before', 'The lockfile is committed and the build is reproducible with `npm ci` (or --frozen-lockfile)'],
+  ['dependency', 'Node.js', 'before', 'The Node.js version in production matches `engines` / `.nvmrc` and the version used in CI'],
+  ['dependency', 'Node.js', 'before', '`npm audit --omit=dev` shows no unaddressed high / critical issues'],
+  ['dependency', 'Node.js', 'before', 'No package needed at runtime is listed in devDependencies'],
+  ['frontend', 'Frontend', 'before', 'Public environment variables embedded at build time have production values (and contain no secrets)'],
+  ['frontend', 'Frontend', 'before', 'Source map exposure and the increase in bundle size have been checked'],
+  ['frontend', 'Frontend', 'during', 'Users who still have the old version open do not hit failures loading old chunks (ChunkLoadError)'],
+  ['frontend', 'Frontend', 'after', 'CDN / browser caches are refreshed and the new assets are being served'],
+  ['migration', 'Database migration', 'before', 'The migration is compatible with the old version of the app (expand → contract order)'],
+  ['migration', 'Database migration', 'before', 'For changes to large tables, the lock mode and duration have been checked with production-like data'],
+  ['migration', 'Database migration', 'before', 'A down migration or a roll-forward plan is settled'],
+  ['migration', 'Database migration', 'before', 'A backup / snapshot of the production database has been confirmed'],
+  ['container', 'Container', 'before', 'The tag / digest of the image to deploy matches the CI artifact'],
+  ['container', 'Container', 'before', 'Resource limits (including `--max-old-space-size`) and health check settings have been checked'],
+  ['container', 'Container', 'during', 'On SIGTERM, containers finish in-flight requests before stopping, and old and new containers can run side by side'],
+  ['env', 'Environment variables', 'before', 'New keys in `.env.example` are registered in the production settings (secrets, etc.) (check with env-check)'],
+  ['flag', 'Feature flags', 'before', 'The initial production value of new flags and the steps to disable them have been checked'],
+  ['npm', 'npm package', 'before', '`npm pack --dry-run` shows no unnecessary files or secrets in the published package'],
+  ['npm', 'npm package', 'before', '`version` is the right SemVer for the changes and does not duplicate a published version'],
 ];
 
 function incidentItems(file, tags) {
   if (!existsSync(file)) return [];
   return readText(file).split('\n').flatMap((line) => {
     const m = /^\s*[-*]\s*\[([\w-]+)\]\s*(.+)$/.exec(line);
-    return m && tags.has(m[1]) ? [{ source: `過去の障害事例[${m[1]}]`, phase: 'before', text: `⚠ ${m[2].trim()}` }] : [];
+    return m && tags.has(m[1]) ? [{ source: `Past incident [${m[1]}]`, phase: 'before', text: `⚠ ${m[2].trim()}` }] : [];
   });
 }
 
 runCli(
   {
-    description: 'リポジトリ構成と incidents.md からデプロイ前チェックリストを作る。',
+    description: 'Builds a pre-deployment checklist from what the repository contains and incidents.md.',
     usage: 'deploy-checklist.mjs [--repo .] [--incidents <incidents.md>]',
     version: VERSION,
     options: { repo: { type: 'string', default: '.' }, incidents: { type: 'string', default: DEFAULT_INCIDENTS } },
@@ -77,7 +77,7 @@ runCli(
       ...incidentItems(incidents, tags),
     ];
     const sections = Object.entries(PHASES).map(([phase, title]) =>
-      `## ${title}\n${items.filter((item) => item.phase === phase).map((item) => `- [ ] ${item.text} _（${item.source}）_`).join('\n')}`);
-    console.log(['# デプロイ前チェックリスト', ...sections].join('\n\n'));
+      `## ${title}\n${items.filter((item) => item.phase === phase).map((item) => `- [ ] ${item.text} _(${item.source})_`).join('\n')}`);
+    console.log(['# Pre-deployment checklist', ...sections].join('\n\n'));
   },
 );

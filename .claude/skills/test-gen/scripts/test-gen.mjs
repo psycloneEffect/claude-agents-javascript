@@ -1,4 +1,4 @@
-/** test-gen 補助スクリプト: JS/TS モジュールから Vitest / Jest / node:test のテスト骨組みを生成する。 */
+/** test-gen helper script: generates a Vitest / Jest / node:test skeleton from a JS/TS module. */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { oneOf, readJsonIfExists, runCli } from '../../_shared/cli.mjs';
@@ -7,7 +7,7 @@ import { JsSource } from '../../_shared/js-source.mjs';
 const VERSION = '1.0.0';
 const BUILTIN_ERRORS = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'URIError', 'EvalError', 'AggregateError', 'DOMException']);
 
-/** フレームワークごとに異なる部分だけを定義する。 */
+/** Defines only what differs between frameworks. */
 const FRAMEWORKS = {
   vitest: {
     imports: "import { describe, expect, it } from 'vitest';",
@@ -29,7 +29,7 @@ const FRAMEWORKS = {
   },
 };
 
-/** 対象ファイルから上へ package.json を探し、使われているテストフレームワークを判定する。 */
+/** Walks up from the target file to find package.json and detects the test framework in use. */
 function detectFramework(file) {
   for (let dir = path.dirname(path.resolve(file)); ; dir = path.dirname(dir)) {
     const manifest = path.join(dir, 'package.json');
@@ -59,20 +59,20 @@ function renderCases(fn, errors, target, setup, framework) {
   const fields = [...args.map((arg) => arg.name), 'expected'];
   const lines = [
     `  const cases = [`,
-    `    { title: '正常系', ${fields.map((name) => `${name}: TODO('${name}')`).join(', ')} },`,
+    `    { title: 'happy path', ${fields.map((name) => `${name}: TODO('${name}')`).join(', ')} },`,
     `  ];`,
     `  for (const { title, ${fields.join(', ')} } of cases) {`,
     `    it(title, ${isAsync ? 'async ' : ''}() => {`,
     ...setup.map((line) => `      ${line}`),
-    `      ${framework.equal(isAsync ? `await ${call}` : call)}${fn.returnType ? ` // 戻り値: ${fn.returnType}` : ''}`,
+    `      ${framework.equal(isAsync ? `await ${call}` : call)}${fn.returnType ? ` // returns: ${fn.returnType}` : ''}`,
     `    });`,
     `  }`,
   ];
   for (const error of errors) {
-    const invalidCall = `${target}(${args.length > 0 ? "TODO('例外を起こす入力')" : ''})`;
+    const invalidCall = `${target}(${args.length > 0 ? "TODO('input that throws')" : ''})`;
     lines.push(
       '',
-      `  it('TODO: どんなときに ${error} になるか', ${isAsync ? 'async ' : ''}() => {`,
+      `  it('TODO: when does it throw ${error}', ${isAsync ? 'async ' : ''}() => {`,
       ...setup.map((line) => `    ${line}`),
       `    ${framework.throws(invalidCall, error, isAsync)}`,
       `  });`,
@@ -110,7 +110,7 @@ function generate(src, frameworkName, specifier) {
     for (const method of src.functions.filter((fn) => fn.owner === cls.name && fn.name !== 'constructor' && isPublic(fn) && /^[\w$]+$/.test(fn.name))) {
       if (method.modifiers.some((m) => m === 'get' || m === 'set')) continue;
       const isStatic = method.modifiers.includes('static');
-      const setup = isStatic ? [] : [`const sut = new ${cls.name}(); // TODO: 依存をフェイクで注入`];
+      const setup = isStatic ? [] : [`const sut = new ${cls.name}(); // TODO: inject fakes for dependencies`];
       const errors = src.thrownErrors(method);
       errors.forEach((error) => unknownErrors.add(error));
       blocks.push([
@@ -122,13 +122,13 @@ function generate(src, frameworkName, specifier) {
   }
   const needsImport = [...unknownErrors].filter((name) => !BUILTIN_ERRORS.has(name) && !imported.has(name));
   return [
-    `// ${path.basename(src.path)} のテスト骨組み（test-gen ${VERSION}）。TODO(...) を埋めるまで必ず失敗する。`,
+    `// Test skeleton for ${path.basename(src.path)} (test-gen ${VERSION}). It fails until every TODO(...) is filled in.`,
     framework.imports,
     renderImports(src, specifier, [...functions, ...classes]),
-    ...needsImport.map((name) => `// TODO: ${name} を import する`),
+    ...needsImport.map((name) => `// TODO: import ${name}`),
     '',
     'const TODO = (what) => {',
-    '  throw new Error(`未記入: ${what}`);',
+    '  throw new Error(`Not filled in: ${what}`);',
     '};',
     '',
     blocks.join('\n\n'),
@@ -137,8 +137,8 @@ function generate(src, frameworkName, specifier) {
 
 runCli(
   {
-    description: 'テストの骨組みを標準出力に書く。--framework 省略時は package.json から判定する。',
-    usage: "test-gen.mjs <ファイル> [--framework vitest|jest|node] [--import-path '../src/foo.js']",
+    description: 'Writes a test skeleton to standard output. Without --framework, the framework is detected from package.json.',
+    usage: "test-gen.mjs <file> [--framework vitest|jest|node] [--import-path '../src/foo.js']",
     version: VERSION,
     options: { framework: { type: 'string' }, 'import-path': { type: 'string' } },
     minPositionals: 1,
@@ -146,11 +146,11 @@ runCli(
   },
   ({ values, positionals: [file] }) => {
     const framework = values.framework ? oneOf('framework', values.framework, Object.keys(FRAMEWORKS)) : detectFramework(file);
-    // TypeScript の ESM では、ソースが .ts でも import には .js と書く
+    // In TypeScript ESM, imports use .js even when the source is .ts
     const compiled = path.basename(file).replace(/\.([cm]?)tsx?$/, '.$1js');
     const output = generate(JsSource.load(file), framework, values['import-path'] ?? `./${compiled}`);
     if (!output) {
-      console.error('テスト対象の関数・クラスが見つかりません。');
+      console.error('No functions or classes to test were found.');
       return 1;
     }
     console.log(output);

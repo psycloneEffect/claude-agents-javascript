@@ -1,4 +1,4 @@
-# Claude Code（個人用の設定は共有しない）
+# Claude Code (personal settings are not shared)
 .claude/settings.local.json
 CLAUDE.local.md
 
@@ -7,7 +7,7 @@ node_modules/
 coverage/
 *.log
 
-# 環境変数（ひな形だけ共有する）
+# Environment variables (only the template is shared)
 .env
 .env.*
 !.env.example
@@ -20,7 +20,7 @@ coverage/
 Thumbs.db
 Desktop.ini
 
-# エディタ
+# Editors
 *~
 *.swp
 *.swo

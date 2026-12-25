@@ -1,9 +1,10 @@
 /**
- * JavaScript / TypeScript / JSX の軽量スキャナ。
+ * A lightweight scanner for JavaScript / TypeScript / JSX.
  *
- * Node.js には標準の構文木がないため、文字列・コメント・正規表現を空白に置き換えた
- * 「同じ長さのコード」を作り、その上で括弧の対応と宣言を調べる。依存パッケージなしで動く反面、
- * 完全なパーサではない。結果は所見の起点として扱い、結論はコードを読んで出すこと。
+ * Node.js has no built-in syntax tree, so this blanks out strings, comments and regular expressions
+ * to make "code of the same length", and then looks for matching brackets and declarations in it.
+ * It needs no dependencies, but it is not a full parser. Treat its results as leads, and read the
+ * code before drawing conclusions.
  */
 import { readText } from './cli.mjs';
 
@@ -19,13 +20,13 @@ const ITERATION_METHODS =
   'forEach|map|filter|reduce|reduceRight|some|every|flatMap|find|findIndex|findLast';
 
 /**
- * 秘密情報らしい名前への文字列リテラルの代入。空白や日本語を含む値（画面の文言など）は除く。
- * JsSource#matches と組み合わせて使う。
+ * A string literal assigned to a name that looks like a secret. Values containing spaces or
+ * non-ASCII characters (such as UI text) are excluded. Use it together with JsSource#matches.
  */
 export const SECRET_PATTERN =
   /["']?[\w$-]*(?:password|passwd|secret|api_?key|token)["']?\s*[:=]\s*["'`](?![^"'`]*\$\{)[!#-&(-_a-~]{6,}["'`]/gi;
 
-/** コメントと文字列の中身を空白化する。改行と区切り文字は残すので位置がずれない。 */
+/** Blanks out comments and string contents. Line breaks and delimiters are kept, so positions don't shift. */
 function maskSource(text) {
   const out = text.split('');
   const size = text.length;
@@ -69,7 +70,7 @@ function maskSource(text) {
       while (k >= 0 && IDENT.test(out[k])) k--;
       return out[k] !== '.' && REGEX_PRECEDING_WORDS.has(out.slice(k + 1, end).join(''));
     }
-    // ) ] } や引用符の後ろは除算。< の後ろは JSX の閉じタグ
+    // After ) ] } or a quote it's division. After < it's a JSX closing tag
     return !')]}"\'`<'.includes(out[k]);
   };
 
@@ -108,7 +109,7 @@ function maskSource(text) {
       blank(i, end);
       i = end;
     } else if (ch === '"' || ch === "'") {
-      // 閉じていない引用符は JSX 本文のアポストロフィとみなし読み飛ばす
+      // Treat an unclosed quote as an apostrophe in JSX text and skip it
       const close = readString(i);
       if (close > 0) {
         blank(i + 1, close);
@@ -134,7 +135,7 @@ function maskSource(text) {
   return { code: out.join(''), comments, literals };
 }
 
-/** 開き括弧 → 閉じ括弧の位置。対応が取れないものは Map に入らない。 */
+/** Opening bracket position → closing bracket position. Unmatched brackets are left out of the Map. */
 function matchBrackets(code) {
   const pairs = new Map();
   const openers = { ')': '(', ']': '[', '}': '{' };
@@ -157,7 +158,7 @@ function matchBrackets(code) {
   return { pairs, balanced: balanced && stack.length === 0 };
 }
 
-/** JSDoc コメントから型情報を取り出す。 */
+/** Extracts type information from a JSDoc comment. */
 function parseJsdoc(comment) {
   const body = comment.slice(3, -2).replace(/^[ \t]*\*[ \t]?/gm, '');
   const doc = { params: [], returns: null, throws: [] };
@@ -200,11 +201,11 @@ function typeOfDefault(expression) {
 
 /**
  * @typedef {object} ParamInfo
- * @property {string} name 引数名。分割代入ならパターンの文字列
- * @property {string | null} type 型注釈 → JSDoc → 既定値 の順に求めた型
+ * @property {string} name Parameter name; the pattern text for destructuring
+ * @property {string | null} type Type taken from the annotation, then JSDoc, then the default value
  * @property {boolean} optional
  * @property {boolean} rest
- * @property {boolean} pattern 分割代入か
+ * @property {boolean} pattern Whether it's destructured
  *
  * @typedef {object} FunctionInfo
  * @property {string | null} name
@@ -212,17 +213,17 @@ function typeOfDefault(expression) {
  * @property {boolean} async
  * @property {ParamInfo[]} params
  * @property {string | null} returnType
- * @property {string | null} owner メソッドの場合のクラス名
- * @property {string[]} modifiers static / private など
+ * @property {string | null} owner Class name, for methods
+ * @property {string[]} modifiers static / private and so on
  * @property {'named' | 'default' | null} exported
- * @property {string | null} exportedAs `export { a as b }` の b。別名がなければ name と同じ
- * @property {FunctionInfo | null} parent この関数を直接囲む関数
- * @property {boolean} hasDoc 直前に JSDoc があるか
+ * @property {string | null} exportedAs The b in `export { a as b }`. Same as name when there is no alias
+ * @property {FunctionInfo | null} parent The function that directly encloses this one
+ * @property {boolean} hasDoc Whether JSDoc immediately precedes it
  * @property {number} line
  * @property {number} endLine
  */
 
-/** 1 ファイル分の解析結果。 */
+/** The analysis result for one file. */
 export class JsSource {
   #functions;
   #classes;
@@ -241,11 +242,11 @@ export class JsSource {
     for (let i = 0; i < text.length; i++) if (text[i] === '\n') this.#lineStarts.push(i + 1);
   }
 
-  /** ファイルを読み込む。括弧の対応が取れない場合は標準エラーに警告する。 */
+  /** Reads a file. Warns on standard error if brackets can't be matched. */
   static load(path) {
     const source = new JsSource(path, readText(path));
     if (!source.balanced) {
-      console.error(`注意 ${path}: 括弧の対応を解釈できず、一部を見逃す可能性があります`);
+      console.error(`Warning ${path}: could not match brackets; some findings may be missed`);
     }
     return source;
   }
@@ -261,7 +262,7 @@ export class JsSource {
     return low + 1;
   }
 
-  /** 元のテキストに対する一致のうち、コメント・文字列の中で始まるものを除いて返す。 */
+  /** Returns the matches against the original text, except those starting inside a comment or string. */
   *matches(regex) {
     for (const match of this.text.matchAll(regex)) {
       if (this.code[match.index] === match[0][0] && /\S/.test(match[0][0])) yield match;
@@ -285,12 +286,12 @@ export class JsSource {
     return (this.#loops ??= this.#scanLoops());
   }
 
-  /** offset を本体に含む最も内側の関数。なければ null。 */
+  /** The innermost function whose body contains offset, or null. */
   enclosingFunction(offset) {
     return this.functions.findLast((fn) => fn.bodyStart <= offset && offset < fn.bodyEnd) ?? null;
   }
 
-  /** 内側の関数を空白化した、その関数自身の本体コード。 */
+  /** The function's own body code, with inner functions blanked out. */
   ownBody(fn) {
     let body = this.code.slice(fn.bodyStart, fn.bodyEnd);
     for (const child of this.functions) {
@@ -302,7 +303,7 @@ export class JsSource {
     return body;
   }
 
-  /** 関数が `throw new X(...)` で送出する例外名（重複なし）。 */
+  /** Names of the exceptions the function throws with `throw new X(...)` (no duplicates). */
   thrownErrors(fn) {
     const thrown = [...this.ownBody(fn).matchAll(/\bthrow\s+new\s+([\w$.]+)/g)].map((m) => m[1]);
     return [...new Set(thrown)].sort();
@@ -312,7 +313,7 @@ export class JsSource {
     return this.code[fn.bodyStart] !== '{' || /\breturn\b[ \t]*[^\s;}]/.test(this.ownBody(fn));
   }
 
-  /** 宣言の直前にある JSDoc。なければ null。 */
+  /** The JSDoc immediately before the declaration, or null. */
   jsdocBefore(declStart) {
     for (let i = this.comments.length - 1; i >= 0; i--) {
       const comment = this.comments[i];
@@ -334,7 +335,7 @@ export class JsSource {
     return at;
   }
 
-  /** `<` から対応する `>` の次の位置。型引数でなければ -1。 */
+  /** The position after the `>` matching `<`, or -1 if it isn't a type argument list. */
   #skipGenerics(at) {
     let depth = 0;
     for (let k = at; k < this.code.length; k++) {
@@ -353,7 +354,7 @@ export class JsSource {
     return -1;
   }
 
-  /** 型注釈の終わり（アロー関数なら =>、関数なら本体の { の位置）。 */
+  /** The end of a type annotation (the => of an arrow function, or the { of a function body). */
   #typeEnd(at, arrow) {
     const { code } = this;
     let expectOperand = true;
@@ -389,13 +390,13 @@ export class JsSource {
         expectOperand = /^(is|extends|keyof|typeof|asserts|infer|readonly|unique|new)$/.test(word);
       } else {
         k++;
-        expectOperand = true; // | & ? : . など
+        expectOperand = true; // | & ? : . and so on
       }
     }
     return k;
   }
 
-  /** 波括弧のない式・文の終わり。 */
+  /** The end of an expression or statement without braces. */
   #expressionEnd(at) {
     const { code } = this;
     let ternaries = 0;
@@ -426,7 +427,7 @@ export class JsSource {
     return k;
   }
 
-  /** 最上位のカンマで分割した [開始, 終了] の一覧。 */
+  /** [start, end] ranges split at top-level commas. */
   #splitByComma(from, to) {
     const parts = [];
     let start = from;
@@ -446,7 +447,7 @@ export class JsSource {
     return parts.filter(([a, b]) => this.code.slice(a, b).trim() !== '');
   }
 
-  /** 引数の先頭にあるデコレータとアクセス修飾子を読み飛ばす。 */
+  /** Skips decorators and access modifiers at the start of a parameter. */
   #skipParamModifiers(from, to) {
     const modifier = /^(?:@[\w$.]+|(?:public|private|protected|readonly|override)\s+(?=[\w$]))/;
     let at = this.#skipSpace(from);
@@ -503,7 +504,7 @@ export class JsSource {
     return { exported: entry?.kind ?? null, exportedAs: entry?.as ?? name, declStart };
   }
 
-  /** ローカル名 → { 公開方法, 公開名 } */
+  /** Local name → { how it's exported, exported name } */
   #scanExportNames() {
     const names = new Map();
     const lists = /\b(?:export|module\.exports\s*=)\s*\{([^{}]*)\}(?!\s*from)/g;
@@ -523,7 +524,7 @@ export class JsSource {
     return names;
   }
 
-  /** 無名の関数式・アロー関数の名前を、代入先から求める。 */
+  /** Derives the name of an anonymous function expression or arrow function from what it's assigned to. */
   #bindingOf(start) {
     const from = Math.max(0, start - 300);
     const before = this.code.slice(from, start);
@@ -568,7 +569,7 @@ export class JsSource {
   }
 
   #scanFunctions() {
-    const found = new Map(); // 引数の開き括弧（括弧なしアローは引数名）の位置 → 関数
+    const found = new Map(); // Position of the parameter list's opening bracket (the parameter name for an unparenthesized arrow) → function
     const add = (key, fields) => {
       if (found.has(key) || fields.bodyEnd <= fields.bodyStart) return;
       const canExport = fields.kind === 'function' || fields.kind === 'arrow';
@@ -607,7 +608,7 @@ export class JsSource {
     return functions;
   }
 
-  /** 引数の後ろを読み、{ 本体 } が続くときだけ位置を返す（オーバーロード宣言などは null）。 */
+  /** Reads past the parameters and returns the position only if a { body } follows (null for overload declarations and the like). */
   #blockAfter(open) {
     const close = this.closeOf(open);
     if (close < 0) return null;
@@ -655,7 +656,7 @@ export class JsSource {
 
   #scanArrows(found, add) {
     const { code } = this;
-    const seen = new Set(); // 判定済みの => の位置
+    const seen = new Set(); // Positions of => already examined
     for (let open = code.indexOf('('); open >= 0; open = code.indexOf('(', open + 1)) {
       const close = this.closeOf(open);
       if (close < 0 || found.has(open)) continue;
@@ -676,7 +677,7 @@ export class JsSource {
     }
   }
 
-  /** `<T>(x) => ...` の `<` の位置。型引数がなければ引数の開き括弧。 */
+  /** The position of `<` in `<T>(x) => ...`, or of the parameter list's opening bracket if there are no type parameters. */
   #genericsStart(open) {
     const last = this.#previous(open - 1);
     if (this.code[last] !== '>' || this.code[last - 1] === '=') return open;
@@ -708,7 +709,7 @@ export class JsSource {
     });
   }
 
-  /** `(x) => y` が TypeScript の関数「型」かどうか。 */
+  /** Whether `(x) => y` is a TypeScript function *type*. */
   #isTypePosition(start, isBlock) {
     if (!/\.[cm]?tsx?$/.test(this.path)) return false;
     const before = this.code.slice(Math.max(0, start - 300), start);
@@ -716,7 +717,7 @@ export class JsSource {
     if (/\b(?:new|extends|keyof)\s*$|(?<![|&])[|&]\s*$|[\w$]<\s*$/.test(before)) return true;
     if (isBlock || !/:\s*$/.test(before)) return false;
     if (/\b(?:const|let|var)\s+[\w$]+\s*:\s*$/.test(before)) return true;
-    // `name: (x) => y` は、オブジェクトの値なら関数、引数・interface・クラスの中なら型
+    // `name: (x) => y` is a function as an object value, and a type inside parameters, interfaces or classes
     let depth = 0;
     for (let k = start - 1; k >= 0; k--) {
       const ch = this.code[k];
@@ -777,13 +778,13 @@ export class JsSource {
           async: modifiers.includes('async'),
           start: k,
           declStart: k,
-          owner: cls.name ?? '(無名クラス)',
+          owner: cls.name ?? '(anonymous class)',
           modifiers,
         });
         k = this.#skipSpace(block.bodyEnd);
       } else {
         if (name && code[open] !== '(') cls.fields.push(name);
-        // セミコロンを省略したフィールドの直後のメンバーを巻き込まないよう、型と初期化子だけを読む
+        // Read only the type and initializer, so the member after a field without a semicolon isn't swallowed
         let fieldEnd = code[open] === ':' ? this.#typeEnd(open + 1, false) : open;
         if ('=('.includes(code[fieldEnd])) fieldEnd = this.#expressionEnd(fieldEnd);
         k = this.#skipSpace(Math.max(fieldEnd, k + 1));
