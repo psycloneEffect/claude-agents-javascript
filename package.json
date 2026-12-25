@@ -1,6 +1,6 @@
 {
   "name": "claude-agents-javascript",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "JavaScript / TypeScript 個人開発向けの Claude Code サブエージェントとスキル",
   "private": true,
   "license": "MIT",
